@@ -1,0 +1,14 @@
+# One entry per data contributor. The code is used as prefix on station and
+# sample codes (e.g. SE_ABIS) and as the name of the output folder.
+#
+# reader:        function in R/read_<code>.R that returns the HARSAT input
+# stations_file: station file (relative to the project folder)
+# Other settings are passed on to the reader.
+
+SE:
+  name: Swedish Museum of Natural History (NRM)
+  reader: read_SE
+  stations_file: data/SE/SE_stations.csv
+  # Data from the fmcom R package (no raw files in data/SE)
+  stations: [Abiskojaure, Storvindeln]
+  contaminants: [Hg]

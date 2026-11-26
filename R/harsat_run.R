@@ -1,0 +1,176 @@
+# Step 2: HARSAT assessments ----
+#
+# One assessment per contributor and one for ALL, all with the same
+# settings (config/pipeline.yml harsat:) and information files
+# (config/harsat/). Based on R/harsat_run.R and R/load_harsat.R in
+# NRM-MOC/fmcom-annual-report.
+
+## Load HARSAT ----
+# Uses HARSAT if it is already loaded in the session (e.g. with
+# devtools::load_all() from a local checkout). Otherwise loads the copy in
+# HARSAT_DEV_PATH (.Renviron) if set, or else the installed harsat package.
+load_harsat <- function() {
+  dev_path <- Sys.getenv("HARSAT_DEV_PATH")
+  if (isNamespaceLoaded("harsat")) {
+    message("HARSAT: using the copy already loaded (", harsat_path(), ")")
+  } else if (nzchar(dev_path)) {
+    pkgload::load_all(dev_path, export_all = FALSE, quiet = TRUE)
+    message("HARSAT: development copy loaded from ", dev_path)
+  } else {
+    if (!requireNamespace("harsat", quietly = TRUE)) {
+      stop("HARSAT not found. Load it with devtools::load_all(), set HARSAT_DEV_PATH ",
+           "in .Renviron to your local HARSAT checkout, or install the harsat package.",
+           call. = FALSE)
+    }
+    message("HARSAT: installed package ", utils::packageVersion("harsat"))
+  }
+  invisible(harsat_version())
+}
+
+harsat_path <- function() getNamespaceInfo("harsat", "path")
+
+## Version of HARSAT in use, for the run record ----
+harsat_version <- function() {
+  path <- harsat_path()
+  desc <- read.dcf(file.path(path, "DESCRIPTION"))
+  field <- function(f) if (f %in% colnames(desc)) unname(desc[1, f]) else NA_character_
+  # A development copy is a git checkout; an installed package records the
+  # GitHub commit it was installed from
+  commit <- tryCatch(
+    system2("git", c("-C", shQuote(path), "rev-parse", "HEAD"), stdout = TRUE, stderr = FALSE),
+    error = function(e) NA_character_, warning = function(w) NA_character_
+  )
+  if (length(commit) == 0 || is.na(commit[1])) commit <- field("RemoteSha")
+  list(path = path, version = field("Version"), commit = commit[1])
+}
+
+## Run one assessment (a contributor or ALL) ----
+# Saves the assessment before and after convergence fixes in
+# output/<run>/<who>/assessment/, and returns the convergence log.
+run_harsat <- function(cfg, who) {
+  message("\n== HARSAT: ", who)
+  settings <- cfg$harsat
+
+  data <- harsat::read_data(
+    compartment = "biota",
+    purpose = "AMAP",
+    contaminants = paste0(who, "_biota.csv"),
+    stations = paste0(who, "_stations.csv"),
+    data_dir = output_dir(cfg, who, "harsat_input", create = FALSE),
+    data_format = "external",
+    info_dir = here::here(settings$info_dir),
+    oddity_dir = output_dir(cfg, who, "oddities"),
+    control = list(region = list(id = settings$region_id))
+  )
+  data <- harsat::tidy_data(data)
+
+  timeseries <- harsat::create_timeseries(
+    data,
+    determinands = unlist(settings$determinands),
+    get_basis = harsat::get_basis_default
+  )
+
+  assessment <- harsat::run_assessment(
+    timeseries,
+    AC = unlist(settings$AC),
+    recent_trend = as.integer(settings$recent_trend),
+    parallel = isTRUE(settings$parallel)
+  )
+  dir <- output_dir(cfg, who, "assessment")
+  saveRDS(assessment, file.path(dir, paste0(who, "_assessment_unfixed.rds")))
+
+  fixed <- fix_convergence(assessment)
+  saveRDS(fixed$assessment, file.path(dir, paste0(who, "_assessment.rds")))
+  dplyr::mutate(fixed$log, assessment = who, .before = 1)
+}
+
+## HARSAT's built-in tables and figures ----
+# output/<run>/<who>/tables/<who>_summary.csv and figs/
+write_harsat_outputs <- function(cfg, who) {
+  assessment <- read_assessment(cfg, who)
+  harsat::write_summary_table(
+    assessment,
+    output_file = paste0(who, "_summary.csv"),
+    output_dir = output_dir(cfg, who, "tables"),
+    extra_output = "power"
+  )
+  harsat::plot_assessment(
+    assessment,
+    output_dir = output_dir(cfg, who, "figs"),
+    file_type = c("data", "index", "auxiliary"),
+    file_format = "png"
+  )
+  invisible(assessment)
+}
+
+read_assessment <- function(cfg, who) {
+  readRDS(file.path(output_dir(cfg, who, "assessment", create = FALSE),
+                    paste0(who, "_assessment.rds")))
+}
+
+## Copy of the information files, so the contributor can rerun HARSAT ----
+copy_harsat_info <- function(cfg, who) {
+  dir <- output_dir(cfg, who, "harsat_info")
+  files <- list.files(here::here(cfg$harsat$info_dir), full.names = TRUE)
+  file.copy(files, dir, overwrite = TRUE)
+  invisible(dir)
+}
+
+## Convergence fixes ----
+# For each time series that did not converge: diagnose why, then try the
+# fixes in config/harsat/convergence_fixes.yml (those matching the diagnosis
+# first), refitting only that series, and keep the first fix that converges.
+fix_convergence <- function(assessment, fixes = read_convergence_fixes()) {
+  empty_log <- data.frame(series = character(), diagnosis = character(),
+                          tried = character(), resolved_with = character())
+  logs <- lapply(harsat_not_converged(assessment), function(series) {
+    diagnosis <- diagnose_convergence(assessment$assessment[[series]])
+    tried <- character()
+    for (fix in order_fixes(fixes, diagnosis)) {
+      label <- fix_label(fix)
+      tried <- c(tried, label)
+      args <- c(list(assessment, subset = call("==", as.name("series"), series)), fix)
+      updated <- suppressMessages(do.call(harsat::update_assessment, args))
+      if (identical(updated$assessment[[series]]$convergence, 0L)) {
+        assessment <<- updated
+        return(data.frame(series = series, diagnosis = diagnosis,
+                          tried = paste(tried, collapse = " | "), resolved_with = label))
+      }
+    }
+    data.frame(series = series, diagnosis = diagnosis,
+               tried = paste(tried, collapse = " | "), resolved_with = NA_character_)
+  })
+  list(assessment = assessment, log = do.call(rbind, c(list(empty_log), logs)))
+}
+
+harsat_not_converged <- function(assessment) {
+  utils::capture.output(result <- harsat::check_assessment(assessment, save_result = TRUE))
+  if (is.null(result)) character() else result$not_converged
+}
+
+read_convergence_fixes <- function() {
+  yaml::read_yaml(here::here("config", "convergence_fixes.yml"))$fixes
+}
+
+# Why a series did not converge, using the same checks as HARSAT's
+# check_convergence_lmm()
+diagnose_convergence <- function(a, coeff_se_tol = 0.001) {
+  if ("error" %in% names(a)) return("error")
+  coeff <- a$coefficients
+  random_id <- grepl("sd", row.names(coeff))
+  fixed <- coeff[!random_id, , drop = FALSE]
+  random <- coeff[random_id, , drop = FALSE]
+  if (any(fixed$onBound)) return("fixed_bound")
+  if (any(random$onBound & random$est > 0.0001)) return("random_bound")
+  if (any(is.na(a$pred$se)) || any(is.na(fixed$se)) || min(fixed$se) < coeff_se_tol) {
+    return("standard_error")
+  }
+  "other"
+}
+
+order_fixes <- function(fixes, diagnosis) {
+  matching <- vapply(fixes, function(f) diagnosis %in% unlist(f$`for`), logical(1))
+  lapply(c(fixes[matching], fixes[!matching]), function(f) f[names(f) != "for"])
+}
+
+fix_label <- function(fix) paste(names(fix), unlist(fix), sep = " = ", collapse = ", ")

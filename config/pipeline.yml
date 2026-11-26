@@ -1,0 +1,15 @@
+# Settings for one pipeline run. Output goes to output/<run>/.
+
+run: AMAP_Hg_2026
+
+# Contributors included in this run (codes in config/contributors.yml).
+# The combined assessment (ALL) uses all of them.
+contributors: [SE]
+
+harsat:
+  info_dir: config/harsat      # determinand.csv, species.csv, thresholds_biota.csv
+  region_id: amap_arctic_lme   # region column in the station files
+  determinands: [HG]           # assessed; the biological variables are used as auxiliaries
+  AC: [NRC, LRC, MRC, HRC]     # AMAP health risk categories (thresholds_biota.csv)
+  recent_trend: 20             # years used for the "recent trend"
+  parallel: false              # true: run time series in parallel

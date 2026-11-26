@@ -1,0 +1,12 @@
+# R / RStudio
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.Renviron
+
+# Generated
+output/*
+!output/.gitkeep
+*.rds
+oddities/
