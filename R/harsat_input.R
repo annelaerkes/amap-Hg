@@ -20,6 +20,8 @@ station_mandatory <- c("country", "station_code", "station_name",
 ## Look up values in a named vector (NA if not found) ----
 lookup <- function(x, table) unname(table[as.character(x)])
 
+file_safe <- function(x) gsub("[^A-Za-z0-9]+", "_", as.character(x))
+
 ## Contributor station file, limited to the stations of interest ----
 load_stations <- function(file, stations = NULL) {
   out <- utils::read.csv(here::here(file), check.names = FALSE, na.strings = "",

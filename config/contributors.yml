@@ -12,3 +12,25 @@ SE:
   # Data from the fmcom R package (no raw files in data/SE)
   stations: [Abiskojaure, Storvindeln]
   contaminants: [Hg]
+
+ICES:
+  name: ICES DOME (AMAP area extraction)
+  reader: read_ICES
+  # DOME API /XHAT/GetCFDataZip?is_amap_area=true (biota) and
+  # /XHAT/GetStationZip (station dictionary)
+  biota_file: data/ICES/ICES_DOME_XHAT_biota_2026112614472388.zip
+  station_dictionary: data/ICES/ICES_DOME_XHAT_station_2026112614474898.zip
+  # Matching records to dictionary stations (see R/read_ICES.R)
+  station_matching:
+    # matched by station name, the other countries by coordinates (HARSAT's rule)
+    by_name: [Denmark, Ireland, Norway, Portugal, Sweden, United Kingdom, France]
+    # records not matched by name are tried by coordinates (not in HARSAT)
+    coordinate_fallback: true
+    # stations of other countries a data country may match (not in HARSAT)
+    country_alias:
+      Denmark: [Greenland, Faroe Islands]
+  determinands: [HG]
+  auxiliary: [LNMEA, WTMEA, AGMEA, DRYWT%]   # lipid weight is always added
+  # Countries delivering their data directly to this project
+  exclude_countries: [Sweden]
+  use_stage: false   # true: ICES stage (e.g. JV, AD) as HARSAT subseries

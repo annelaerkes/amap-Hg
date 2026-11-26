@@ -17,6 +17,12 @@ inputs <- lapply(names(cfg$contributor_settings), function(code) {
   input <- match.fun(settings$reader)(settings)
   input <- add_contributor_prefix(input, code)
   write_harsat_input(cfg, input, code)
+  # Reader checks, e.g. the list of stations: output/<run>/<code>/checks/
+  for (check in names(input$checks)) {
+    utils::write.csv(input$checks[[check]],
+                     file.path(output_dir(cfg, code, "checks"), paste0(check, ".csv")),
+                     row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  }
   message(code, ": ", nrow(input$contaminants), " rows, ",
           nrow(input$stations), " stations")
   input

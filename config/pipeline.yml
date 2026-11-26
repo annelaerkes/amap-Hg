@@ -4,7 +4,7 @@ run: AMAP_Hg_2026
 
 # Contributors included in this run (codes in config/contributors.yml).
 # The combined assessment (ALL) uses all of them.
-contributors: [SE]
+contributors: [SE, ICES]
 
 harsat:
   info_dir: config/harsat      # determinand.csv, species.csv, thresholds_biota.csv
@@ -18,19 +18,19 @@ postprocessing:
   determinands: [HG]           # determinands with maps and tables
   alpha: 0.05                  # significance level for trends
   # Biota groups (config/lookups/biota_groups.csv) in display order, with the
-  # map symbol (shapes 21-25 can be filled). Species whose group is not in
-  # the lookup are put in "Other". "Fish (habitat unknown)" is HARSAT's
-  # generic Fish/Fish subgroup: flagged, as marine and freshwater fish must
-  # be kept apart.
+  # map symbol (21 = circle; 22 square, 23 diamond, 24 and 25 triangles can
+  # also be filled). Species whose group is not in the lookup are put in
+  # "Other". "Fish (habitat unknown)" is HARSAT's generic Fish/Fish
+  # subgroup: flagged, as marine and freshwater fish must be kept apart.
   groups:
-    Marine invertebrates: 22
+    Marine invertebrates: 21
     Marine fish: 21
     Freshwater fish: 21
-    Marine mammals: 23
-    Terrestrial mammals: 23
-    Birds: 24
-    Fish (habitat unknown): 25
-    Other: 25
+    Marine mammals: 21
+    Terrestrial mammals: 21
+    Birds: 21
+    Fish (habitat unknown): 21
+    Other: 21
   # Categories for the fitted mean in the last year, from below the first
   # threshold in harsat: AC: to above the last one
   risk_categories: [No risk, Low risk, Moderate risk, High risk, Severe risk]
@@ -44,4 +44,7 @@ postprocessing:
     ts_width: 7        # time series plots, inches
     ts_height: 5
     group_width: 10    # group figures (maps and bar charts)
+    label_chars: 18    # station names on bar charts are cut to this length;
+                       # own short names: config/lookups/station_short_names.csv
+                       # (columns station_code, short_name)
     trend_width: 10    # trend map

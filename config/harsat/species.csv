@@ -1,6 +1,7 @@
 ﻿reference_species,submitted_species,common_name,species_group,species_subgroup,assess,MU_drywt,LI_drywt,SB_drywt,TM_drywt,EH_drywt,HA_drywt,FE_drywt,BL_drywt,MU_lipidwt,LI_lipidwt,SB_lipidwt,TM_lipidwt,EH_lipidwt,HA_lipidwt,FE_lipidwt,BL_lipidwt
 Lagopus muta,Lagopus muta,Rock ptarmigan,Bird,Land_bird,TRUE,,,,,,,,21,,,,,,,,
 Alle alle,Alle alle,Little auk,Bird,Seabird,TRUE,,,,,,,,21,,,,,,,,
+Fratercula arctica,Fratercula arctica,Atlantic puffin,Bird,Seabird,TRUE,,,,,,,,21,,,,,,,,
 Cepphus grylle,Cepphus grylle,Black guillemot,Bird,Seabird,TRUE,,32,,,25.7,,,21,,,,,9.9,,,
 Fulmarus glacialis,Fulmarus glacialis,Northern fulmar,Bird,Seabird,TRUE,,29.45,,,,,,21,,,,,,,,
 Larus,Larus,Gull,Bird,Seabird,FALSE,,,,,,,,21,,,,,,,,
@@ -32,6 +33,7 @@ Venerupis corrugata,Venerupis senegalensis,Pullet carpet shell,Bivalve,Clam,TRUE
 Venus verrucosa,Venus verrucosa,Warty Venus,Bivalve,Clam,TRUE,,,,,,,,,,,,,,,,
 Dreissena polymorpha,Dreissena polymorpha,Zebra mussel,Bivalve,Mussel,TRUE,,,,,,,,,,,,,,,,
 Mytilus edulis,Mytilus edulis,Blue mussel,Bivalve,Mussel,TRUE,,,16.4,,,,,,,,1.37,,,,,
+Mytilus,Mytilus,Mussel (genus Mytilus),Bivalve,Mussel,TRUE,,,16.4,,,,,,,,1.37,,,,,
 Mytilus galloprovincialis,Mytilus galloprovincialis,Mediteranean mussel,Bivalve,Mussel,TRUE,,,,,,,,,,,,,,,,
 Mytilus trossulus,Mytilus trossulus,Bay mussel,Bivalve,Mussel,TRUE,,,,,,,,,,,,,,,,
 Crassostrea gigas,Crassostrea gigas,Pacific oyster,Bivalve,Oyster,TRUE,,,,,,,,,,,,,,,,

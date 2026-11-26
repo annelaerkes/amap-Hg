@@ -45,6 +45,8 @@ enrich_summary <- function(summary, cfg) {
       biota_group = dplyr::coalesce(biota_group, "Other"),
       habitat_unknown = species_group %in% "Fish" & species_subgroup %in% "Fish",
       station_label = dplyr::coalesce(station_longname, station_name),
+      station_short = short_station_names(station_code, station_name,
+                                          pp$figures$label_chars %||% 18),
       species_label = dplyr::coalesce(common_name, species),
       risk_category = risk_category(mean_last_year, summary, unlist(cfg$harsat$AC),
                                     unlist(pp$risk_categories)),
@@ -53,7 +55,7 @@ enrich_summary <- function(summary, cfg) {
 
   levels <- union(names(pp$groups), unique(out$biota_group))
   out$biota_group <- factor(out$biota_group, levels = levels)
-  out$shape <- dplyr::coalesce(unlist(pp$groups)[as.character(out$biota_group)], 25)
+  out$shape <- dplyr::coalesce(unlist(pp$groups)[as.character(out$biota_group)], 21)
 
   flag <- unique(out$species[out$habitat_unknown])
   if (length(flag)) {
@@ -67,6 +69,20 @@ enrich_summary <- function(summary, cfg) {
             toString(other), call. = FALSE)
   }
   out
+}
+
+# Short station names for figure axes: from
+# config/lookups/station_short_names.csv (station_code, short_name) if
+# listed there, else the station name cut to `max_chars`
+short_station_names <- function(code, name, max_chars) {
+  file <- here::here("config", "lookups", "station_short_names.csv")
+  short <- rep(NA_character_, length(code))
+  if (file.exists(file)) {
+    lookup_table <- utils::read.csv(file, fileEncoding = "UTF-8-BOM")
+    short <- lookup_table$short_name[match(code, lookup_table$station_code)]
+  }
+  cut <- ifelse(nchar(name) > max_chars, paste0(trimws(substr(name, 1, max_chars - 1)), "…"), name)
+  dplyr::coalesce(short, cut)
 }
 
 # Category of the fitted mean in the last year: below the first threshold,
@@ -293,8 +309,15 @@ group_figures <- function(data, base, value, value_label, fill, fill_scale,
 
   maps <- bars <- list()
   for (g in groups) {
+    # one bar per series, stations west to east and a station's tissues next
+    # to each other; the tissue is added to the label where a station has
+    # more than one for the species
     d <- dplyr::filter(data, biota_group == g) |>
-      dplyr::mutate(x = factor(station_code, levels = unique(station_code[order(station_longitude)])))
+      dplyr::mutate(
+        n_matrix = dplyr::n_distinct(matrix), .by = c(station_code, species)) |>
+      dplyr::mutate(
+        bar_label = ifelse(n_matrix > 1, paste0(station_short, " (", matrix, ")"), station_short),
+        x = factor(series, levels = series[order(station_longitude, station_code, matrix)]))
     points <- do.call(ggplot2::geom_sf, c(list(data = spread_points(d, base), mapping = mapping,
                                                shape = d$shape[1], size = 4, stroke = 1), fixed))
     maps[[g]] <- arctic_map(base, points) + fill_scale + outline_scale +
@@ -306,14 +329,14 @@ group_figures <- function(data, base, value, value_label, fill, fill_scale,
       ggplot2::facet_grid(. ~ species_label, scales = "free_x", space = "free_x",
                           labeller = ggplot2::labeller(species_label = ggplot2::label_wrap_gen(12))) +
       ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = pad),
-                                labels = stats::setNames(d$station_label, d$station_code)) +
+                                labels = stats::setNames(d$bar_label, d$series)) +
       fill_scale + outline_scale +
       ggplot2::coord_cartesian(ylim = y_limits) +
       ggplot2::labs(x = NULL, y = value_label) +
       ggplot2::theme_minimal() +
       ggplot2::theme(legend.position = "none",
                      plot.margin = ggplot2::margin(22, 5.5, 5.5, 5.5),
-                     axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
+                     axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
                      strip.text.x = ggplot2::element_text(face = "italic"))
     g_width <- 0.8 + bar_unit * units[[g]]
     bars[[g]] <- cowplot::plot_grid(bar, NULL, nrow = 1, rel_widths = c(g_width, width - g_width))
@@ -391,6 +414,10 @@ mean_figures <- function(data, base, pp, width) {
 # Recent change: one fill scale for all groups, centred on zero; black
 # outline = significant
 change_figures <- function(data, base, pp, width) {
+  # only series with a trend assessment (HARSAT gives no recent change or
+  # p-value when there are too few years)
+  data <- dplyr::filter(data, !is.na(recent_change), !is.na(p_recent_change))
+  if (nrow(data) == 0) return(NULL)
   sig_levels <- paste0(c("p < ", "p >= "), pp$alpha)
   data$significant <- factor(ifelse(data$p_recent_change < pp$alpha, sig_levels[1], sig_levels[2]),
                              levels = sig_levels)
@@ -412,7 +439,7 @@ change_figures <- function(data, base, pp, width) {
 # Based on plot_PFAS_arctic_map() in PFAS_trend_maps.Rmd: recent change on
 # one map per biota group, outline = significant
 trend_map <- function(data, base, pp, recent_trend) {
-  data <- dplyr::filter(data, !is.na(recent_change)) |> droplevels()
+  data <- dplyr::filter(data, !is.na(recent_change), !is.na(p_recent_change)) |> droplevels()
   if (nrow(data) == 0) return(NULL)
   pts <- do.call(rbind, lapply(split(data, data$biota_group, drop = TRUE), spread_points, base = base))
   sig_levels <- paste0(c("p < ", "p >= "), pp$alpha)

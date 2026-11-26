@@ -4,6 +4,8 @@
 # config/contributors.yml (one entry per data contributor).
 # Output: output/<run>/<contributor or ALL>/
 
+here::i_am("run.R")
+
 # Step 1: contributor data -> HARSAT input files
 source(here::here("1_conform", "conform.R"))
 
