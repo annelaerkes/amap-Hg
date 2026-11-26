@@ -39,6 +39,18 @@ postprocessing:
     lat_min: 50        # southern edge of the circular map
     cluster_km: 150    # series closer than this are spread on a circle ...
     spread_km: 120     # ... with this radius (grows with the number of series)
+    point_size: 4      # symbol size (trend maps: 0.875 x this)
+  # Additional rectangular maps (files *_rect.png), as in the AMAP 2021 Hg
+  # assessment: Greenland pointing down, Russia mostly outside the frame.
+  # Settings not given here are taken from map: above.
+  map_rectangle:
+    shape: rectangle
+    crs: "+proj=laea +lat_0=90 +lon_0=-40"   # 40 W pointing down
+    lat_min: 40
+    extent_km: {xmin: -3400, xmax: 3400, ymin: -3400, ymax: 1700}   # from the pole
+    graticule: true
+    point_size: 2.8
+    colours: {land: "#DCD3C5", ocean: "#E3EEF6", border: "#B9AD9C"}
   figures:
     dpi: 300
     ts_width: 7        # time series plots, inches

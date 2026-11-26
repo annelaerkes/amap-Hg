@@ -212,7 +212,14 @@ write_ts_plots <- function(assessment, enriched, dir, fig) {
 }
 
 ## Arctic base map ----
-# Circular polar map down to map$lat_min. Built once per run.
+# Polar map, built once per run. `map` (config postprocessing: map: or
+# map_rectangle:):
+#   shape     "circle" (default): round map down to lat_min
+#             "rectangle": frame given by extent_km (projected km from the pole)
+#   crs       projection; lon_0 sets the meridian pointing down
+#   lat_min   southern limit of the land layer (and of the circle)
+#   colours   land, ocean, border (optional)
+#   graticule TRUE: parallels every 10 and meridians every 30 degrees
 arctic_basemap <- function(map) {
   s2 <- sf::sf_use_s2(FALSE)
   on.exit(suppressMessages(sf::sf_use_s2(s2)))
@@ -221,22 +228,46 @@ arctic_basemap <- function(map) {
     sf::st_crop(c(xmin = -180, xmax = 180, ymin = map$lat_min - 5, ymax = 90)) |>
     sf::st_transform(map$crs) |>
     sf::st_make_valid()
-  # radius: distance in projected units from the pole to lat_min
-  radius <- abs(sf::st_coordinates(sf::st_transform(
-    sf::st_sfc(sf::st_point(c(0, map$lat_min)), crs = 4326), map$crs))[1, "Y"])
-  circle <- sf::st_buffer(sf::st_sfc(sf::st_point(c(0, 0)), crs = map$crs), radius, nQuadSegs = 90)
-  world <- suppressWarnings(sf::st_intersection(sf::st_geometry(world), circle))
-  list(world = world, circle = circle, crs = map$crs, radius = radius, map = map)
+
+  if (identical(map$shape, "rectangle")) {
+    e <- map$extent_km
+    xlim <- c(e$xmin, e$xmax) * 1000
+    ylim <- c(e$ymin, e$ymax) * 1000
+    frame <- sf::st_as_sfc(sf::st_bbox(c(xmin = xlim[1], ymin = ylim[1], xmax = xlim[2], ymax = ylim[2]),
+                                       crs = sf::st_crs(map$crs)))
+  } else {
+    # radius: distance in projected units from the pole to lat_min
+    radius <- abs(sf::st_coordinates(sf::st_transform(
+      sf::st_sfc(sf::st_point(c(0, map$lat_min)), crs = 4326), map$crs))[1, "Y"])
+    frame <- sf::st_buffer(sf::st_sfc(sf::st_point(c(0, 0)), crs = map$crs), radius, nQuadSegs = 90)
+    xlim <- ylim <- c(-1, 1) * radius
+  }
+  world <- suppressWarnings(sf::st_intersection(sf::st_geometry(world), frame))
+
+  graticule <- NULL
+  if (isTRUE(map$graticule)) {
+    graticule <- sf::st_graticule(lon = seq(-180, 150, 30), lat = seq(40, 80, 10), ndiscr = 500) |>
+      sf::st_geometry() |>
+      sf::st_transform(map$crs)
+    graticule <- suppressWarnings(sf::st_intersection(graticule, frame))
+  }
+
+  colours <- utils::modifyList(list(land = "grey88", ocean = "white", border = "grey70"),
+                               map$colours %||% list())
+  list(world = world, frame = frame, graticule = graticule, crs = map$crs,
+       xlim = xlim, ylim = ylim, aspect = diff(ylim) / diff(xlim), colours = colours, map = map)
 }
 
 # The base map with point layers on top
 arctic_map <- function(base, ...) {
+  col <- base$colours
   ggplot2::ggplot() +
-    ggplot2::geom_sf(data = base$circle, fill = "white", colour = "grey70") +
-    ggplot2::geom_sf(data = base$world, fill = "grey88", colour = "grey70", linewidth = 0.2) +
+    ggplot2::geom_sf(data = base$frame, fill = col$ocean, colour = "grey60") +
+    (if (!is.null(base$graticule))
+      ggplot2::geom_sf(data = base$graticule, colour = "grey65", linewidth = 0.2)) +
+    ggplot2::geom_sf(data = base$world, fill = col$land, colour = col$border, linewidth = 0.2) +
     list(...) +
-    ggplot2::coord_sf(crs = base$crs, xlim = c(-1, 1) * base$radius,
-                      ylim = c(-1, 1) * base$radius, expand = FALSE, datum = NA) +
+    ggplot2::coord_sf(crs = base$crs, xlim = base$xlim, ylim = base$ylim, expand = FALSE, datum = NA) +
     ggplot2::theme_void() +
     ggplot2::theme(legend.position = "bottom", legend.title.position = "top")
 }
@@ -319,7 +350,8 @@ group_figures <- function(data, base, value, value_label, fill, fill_scale,
         bar_label = ifelse(n_matrix > 1, paste0(station_short, " (", matrix, ")"), station_short),
         x = factor(series, levels = series[order(station_longitude, station_code, matrix)]))
     points <- do.call(ggplot2::geom_sf, c(list(data = spread_points(d, base), mapping = mapping,
-                                               shape = d$shape[1], size = 4, stroke = 1), fixed))
+                                               shape = d$shape[1], size = base$map$point_size %||% 4,
+                                               stroke = 1), fixed))
     maps[[g]] <- arctic_map(base, points) + fill_scale + outline_scale +
       ggplot2::theme(plot.margin = ggplot2::margin(20, 5, 5, 5))
 
@@ -347,7 +379,7 @@ group_figures <- function(data, base, value, value_label, fill, fill_scale,
 
   ncol <- min(length(groups), 3)
   map_rows <- ceiling(length(groups) / ncol)
-  map_height <- width / ncol * map_rows
+  map_height <- width / ncol * map_rows * base$aspect
   map_fig <- cowplot::plot_grid(
     cowplot::plot_grid(plotlist = maps, ncol = ncol, labels = labels,
                        label_size = 12, hjust = 0, label_x = 0.01),
@@ -451,7 +483,7 @@ trend_map <- function(data, base, pp, recent_trend) {
   arctic_map(base,
              ggplot2::geom_sf(data = pts, ggplot2::aes(fill = recent_change, colour = significant,
                                                        shape = biota_group),
-                              size = 3.5, stroke = 0.9)) +
+                              size = 0.875 * (base$map$point_size %||% 4), stroke = 0.9)) +
     ggplot2::scale_fill_gradient2(low = "#08519C", mid = "#F7F7F7", high = "#ca0020",
                                   midpoint = 0, limits = lim, name = "Change (% per year)") +
     ggplot2::scale_colour_manual(values = stats::setNames(c("black", "grey55"), sig_levels),
@@ -464,7 +496,7 @@ trend_map <- function(data, base, pp, recent_trend) {
                    legend.direction = "horizontal")
 }
 
-trend_map_height <- function(data, width) {
-  n <- dplyr::n_distinct(data$biota_group[!is.na(data$recent_change)])
-  width / min(3, n) * ceiling(n / min(3, n)) + 1.5
+trend_map_height <- function(data, width, aspect = 1) {
+  n <- dplyr::n_distinct(data$biota_group[!is.na(data$recent_change) & !is.na(data$p_recent_change)])
+  width / min(3, n) * ceiling(n / min(3, n)) * aspect + 1.5
 }

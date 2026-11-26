@@ -15,6 +15,8 @@
 #   figs/maps/<det>_change_map.png      recent change: maps
 #   figs/maps/<det>_change_bars.png     ... and bar charts
 #   figs/maps/<det>_trend_map.png       recent change, one map per biota group
+#   figs/maps/*_rect.png                the same maps on the rectangular map
+#                                       (postprocessing: map_rectangle:)
 
 source(here::here("R", "pipeline.R"))
 source(here::here("R", "harsat_run.R"))   # read_assessment()
@@ -26,7 +28,12 @@ fig <- pp$figures
 who_all <- c(cfg$contributors, "ALL")
 who_run <- if (exists("post_who")) post_who else who_all
 
-base <- arctic_basemap(pp$map)
+# Circular maps, and (if set) the additional rectangular maps (*_rect.png),
+# which take settings they do not give from map:
+bases <- list(circle = arctic_basemap(pp$map))
+if (!is.null(pp$map_rectangle)) {
+  bases$rect <- arctic_basemap(utils::modifyList(pp$map, pp$map_rectangle))
+}
 
 for (who in who_run) {
   message("\n== Postprocessing: ", who)
@@ -46,20 +53,26 @@ for (who in who_run) {
   for (det in unlist(pp$determinands)) {
     d <- dplyr::filter(enriched, determinand == det)
     if (nrow(d) == 0) next
-    for (type in c("mean", "change")) {
-      figs <- if (type == "mean") mean_figures(d, base, pp, fig$group_width) else
-        change_figures(d, base, pp, fig$group_width)
-      for (part in names(figs)) {
-        ggplot2::ggsave(file.path(maps_dir, paste0(det, "_", type, "_", part, ".png")),
-                        figs[[part]], bg = "white", width = fig$group_width,
-                        height = attr(figs[[part]], "height"), dpi = fig$dpi)
+    for (b in names(bases)) {
+      suffix <- if (b == "circle") "" else paste0("_", b)
+      for (type in c("mean", "change")) {
+        figs <- if (type == "mean") mean_figures(d, bases[[b]], pp, fig$group_width) else
+          change_figures(d, bases[[b]], pp, fig$group_width)
+        # bar charts do not depend on the map: written once
+        parts <- if (b == "circle") names(figs) else "map"
+        for (part in intersect(parts, names(figs))) {
+          ggplot2::ggsave(file.path(maps_dir, paste0(det, "_", type, "_", part, suffix, ".png")),
+                          figs[[part]], bg = "white", width = fig$group_width,
+                          height = attr(figs[[part]], "height"), dpi = fig$dpi)
+        }
       }
-    }
-    p <- trend_map(d, base, pp, cfg$harsat$recent_trend)
-    if (!is.null(p)) {
-      ggplot2::ggsave(file.path(maps_dir, paste0(det, "_trend_map.png")), p, bg = "white",
-                      width = fig$trend_width, height = trend_map_height(d, fig$trend_width),
-                      dpi = fig$dpi)
+      p <- trend_map(d, bases[[b]], pp, cfg$harsat$recent_trend)
+      if (!is.null(p)) {
+        ggplot2::ggsave(file.path(maps_dir, paste0(det, "_trend_map", suffix, ".png")), p, bg = "white",
+                        width = fig$trend_width,
+                        height = trend_map_height(d, fig$trend_width, bases[[b]]$aspect),
+                        dpi = fig$dpi)
+      }
     }
   }
   message(who, ": ", nrow(enriched), " series, ", length(ts_files), " time series plots")
