@@ -1,0 +1,16 @@
+species_group,species_subgroup,biota_group
+Bivalve,Mussel,Marine invertebrates
+Bivalve,Clam,Marine invertebrates
+Bivalve,Oyster,Marine invertebrates
+Bivalve,Scallop,Marine invertebrates
+Gastropod,Gastropod,Marine invertebrates
+Crustacean,Crustacean,Marine invertebrates
+Echinoderm,Echinoderm,Marine invertebrates
+Fish,Marine_fish,Marine fish
+Fish,Freshwater_fish,Freshwater fish
+Fish,Fish,Fish (habitat unknown)
+Mammal,Marine_mammal,Marine mammals
+Mammal,Land_mammal,Terrestrial mammals
+Bird,Seabird,Birds
+Bird,Shorebird,Birds
+Bird,Land_bird,Birds

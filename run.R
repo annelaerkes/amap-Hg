@@ -10,4 +10,5 @@ source(here::here("1_conform", "conform.R"))
 # Step 2: HARSAT assessment per contributor and for ALL
 source(here::here("2_harsat", "run_harsat.R"))
 
-# Step 3: tables and figures (to come)
+# Step 3: tables and figures
+source(here::here("3_postprocessing", "postprocess.R"))

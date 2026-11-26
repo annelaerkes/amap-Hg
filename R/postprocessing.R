@@ -1,0 +1,443 @@
+# Step 3: tables and figures from the HARSAT assessments ----
+#
+# Works on HARSAT's summary table (<who>_summary.csv) and assessment object
+# (<who>_assessment.rds) from step 2. Based on Report_AMAP_test.R and
+# HARSAT_nrm_functions.R (time series plots, group figures) and
+# PFAS_trend_maps.Rmd (spreading of nearby stations, trend maps, trend
+# summary). Settings: config/pipeline.yml postprocessing:.
+
+## Display labels ----
+# Codes not listed are shown as they are
+determinand_label <- c(HG = "Hg", LNMEA = "Length", WTMEA = "Weight", AGMEA = "Age",
+                       "DRYWT%" = "Dry weight", "LIPIDWT%" = "Lipid weight")
+matrix_label <- c(MU = "muscle", LI = "liver", KI = "kidney", SB = "soft body",
+                  EH = "egg content", ER = "egg", BL = "blood", FE = "feather",
+                  HA = "hair", WO = "whole organism")
+basis_label <- c(W = "ww", D = "dw", L = "lw")
+
+label_or_code <- function(x, table) {
+  out <- unname(table[as.character(x)])
+  ifelse(is.na(out), as.character(x), out)
+}
+
+## Summary table ----
+read_summary <- function(cfg, who) {
+  file <- file.path(output_dir(cfg, who, "tables", create = FALSE), paste0(who, "_summary.csv"))
+  utils::read.csv(file, check.names = FALSE, na.strings = "", fileEncoding = "UTF-8-BOM")
+}
+
+# Adds biota group, display names, map symbol, risk category and trend
+# category. Warns about species in the generic Fish/Fish subgroup (habitat
+# unknown) and species without a biota group.
+enrich_summary <- function(summary, cfg) {
+  pp <- cfg$postprocessing
+  species <- utils::read.csv(here::here(cfg$harsat$info_dir, "species.csv"),
+                             fileEncoding = "UTF-8-BOM") |>
+    dplyr::distinct(reference_species, .keep_all = TRUE) |>
+    dplyr::select(species = reference_species, common_name, species_group, species_subgroup)
+  groups <- utils::read.csv(here::here("config", "lookups", "biota_groups.csv"),
+                            fileEncoding = "UTF-8-BOM")
+
+  out <- summary |>
+    dplyr::left_join(species, by = "species") |>
+    dplyr::left_join(groups, by = c("species_group", "species_subgroup")) |>
+    dplyr::mutate(
+      biota_group = dplyr::coalesce(biota_group, "Other"),
+      habitat_unknown = species_group %in% "Fish" & species_subgroup %in% "Fish",
+      station_label = dplyr::coalesce(station_longname, station_name),
+      species_label = dplyr::coalesce(common_name, species),
+      risk_category = risk_category(mean_last_year, summary, unlist(cfg$harsat$AC),
+                                    unlist(pp$risk_categories)),
+      trend_category = trend_category(recent_change, p_recent_change, pp$alpha)
+    )
+
+  levels <- union(names(pp$groups), unique(out$biota_group))
+  out$biota_group <- factor(out$biota_group, levels = levels)
+  out$shape <- dplyr::coalesce(unlist(pp$groups)[as.character(out$biota_group)], 25)
+
+  flag <- unique(out$species[out$habitat_unknown])
+  if (length(flag)) {
+    warning("Generic Fish/Fish subgroup in species.csv (marine or freshwater unknown): ",
+            toString(flag), ". Set species_subgroup to Marine_fish or Freshwater_fish.",
+            call. = FALSE)
+  }
+  other <- unique(out$species[out$biota_group == "Other"])
+  if (length(other)) {
+    warning("No biota group (config/lookups/biota_groups.csv), shown as Other: ",
+            toString(other), call. = FALSE)
+  }
+  out
+}
+
+# Category of the fitted mean in the last year: below the first threshold,
+# between thresholds, or above the last. NA if the series has no thresholds.
+risk_category <- function(mean, summary, AC, labels) {
+  stopifnot(length(labels) == length(AC) + 1)
+  cols <- paste0(AC, "_value")
+  thresholds <- as.matrix(summary[, intersect(cols, names(summary)), drop = FALSE])
+  if (ncol(thresholds) == 0) return(factor(rep(NA, length(mean)), levels = labels))
+  n_above <- rowSums(mean >= thresholds, na.rm = TRUE)
+  no_threshold <- rowSums(!is.na(thresholds)) == 0 | is.na(mean)
+  factor(ifelse(no_threshold, NA, labels[n_above + 1]), levels = labels)
+}
+
+trend_category <- function(change, p, alpha) {
+  levels <- c("Significant increase", "Increase (not significant)",
+              "Decrease (not significant)", "Significant decrease")
+  out <- dplyr::case_when(
+    is.na(change) | is.na(p) ~ NA_character_,
+    change > 0 & p < alpha ~ levels[1],
+    change > 0 ~ levels[2],
+    change < 0 & p < alpha ~ levels[4],
+    .default = levels[3]
+  )
+  factor(out, levels = levels)
+}
+
+## Tables ----
+# One table per biota group and determinand: tables/<det>_<group>_table.csv
+write_group_tables <- function(enriched, dir, determinands) {
+  table <- enriched |>
+    dplyr::filter(determinand %in% determinands) |>
+    dplyr::arrange(biota_group, species, -station_latitude) |>
+    dplyr::transmute(
+      determinand, biota_group, country, station = station_label, species,
+      years = paste(first_year_all, last_year, sep = "-"),
+      n_year_all, n_year_fit,
+      p_nonlinear_trend = round(p_nonlinear_trend, 3),
+      p_linear_trend = round(p_linear_trend, 3),
+      overall_change, p_overall_change = round(p_overall_change, 3),
+      recent_change, p_recent_change = round(p_recent_change, 3), trend_category,
+      detectable_trend,
+      mean_last_year = signif(mean_last_year, 4), climit_last_year = signif(climit_last_year, 4),
+      unit, basis, risk_category
+    )
+  files <- character()
+  for (part in split(table, list(table$determinand, table$biota_group), drop = TRUE)) {
+    name <- paste(part$determinand[1], file_safe(part$biota_group[1]), "table.csv", sep = "_")
+    files <- c(files, file.path(dir, name))
+    utils::write.csv(part, utils::tail(files, 1), row.names = FALSE, na = "")
+  }
+  invisible(files)
+}
+
+# Number and share of series per trend category, by determinand and biota
+# group (based on trend_summary() in PFAS_trend_maps.Rmd)
+trend_summary <- function(enriched, determinands) {
+  enriched |>
+    dplyr::filter(determinand %in% determinands) |>
+    dplyr::mutate(trend_category = dplyr::coalesce(as.character(trend_category), "No trend estimate")) |>
+    dplyr::count(determinand, biota_group, trend_category) |>
+    dplyr::mutate(total = sum(n), share = round(n / total, 3), .by = c(determinand, biota_group)) |>
+    dplyr::arrange(determinand, biota_group, trend_category)
+}
+
+file_safe <- function(x) gsub("[^A-Za-z0-9]+", "_", as.character(x))
+
+## Time series plot ----
+# `a`: one series' assessment (assessment$assessment[[series]]);
+# `row`: that series' row in the enriched summary
+ts_plot <- function(a, row) {
+  obs <- a$data |>
+    dplyr::mutate(censored = !is.na(censoring) & censoring != "")
+  index <- a$annualIndex |>
+    dplyr::mutate(value = exp(index), censored = !is.na(censoring) & censoring != "")
+  ymax <- 1.5 * max(index$value, na.rm = TRUE)
+
+  # Thresholds within the plotted range
+  AC <- a$AC[!is.na(a$AC) & a$AC <= ymax]
+
+  y_label <- paste0(label_or_code(row$determinand, determinand_label), " (", row$unit, " ",
+                    label_or_code(row$basis, basis_label), ", ",
+                    label_or_code(row$matrix, matrix_label), ")")
+
+  p <- ggplot2::ggplot(mapping = ggplot2::aes(x = year))
+  if (!is.null(a$pred)) {
+    pred <- dplyr::mutate(a$pred, fit = exp(fit), lower = exp(ci.lower), upper = exp(ci.upper))
+    p <- p +
+      ggplot2::geom_ribbon(data = pred, ggplot2::aes(ymin = lower, ymax = upper),
+                           fill = "grey50", alpha = 0.25) +
+      ggplot2::geom_line(data = pred, ggplot2::aes(y = fit), colour = "grey20")
+  }
+  if (length(AC)) {
+    p <- p +
+      ggplot2::geom_hline(yintercept = AC, linetype = "dashed", colour = "#d73027") +
+      ggplot2::annotate("text", x = -Inf, y = AC, label = names(AC), hjust = -0.2,
+                        vjust = -0.4, size = 3, colour = "#d73027")
+  }
+  p +
+    ggplot2::geom_point(data = obs, ggplot2::aes(y = concentration, colour = censored),
+                        size = 0.8, alpha = 0.6) +
+    ggplot2::geom_point(data = index, ggplot2::aes(y = value, colour = censored), size = 2) +
+    ggplot2::scale_colour_manual(values = c(`FALSE` = "black", `TRUE` = "#FF6600"),
+                                 labels = c(`FALSE` = "above LOQ", `TRUE` = "below LOQ/LOD"),
+                                 name = NULL) +
+    ggplot2::coord_cartesian(ylim = c(0, ymax)) +
+    ggplot2::labs(x = NULL, y = y_label,
+                  title = paste(row$station_label, row$species_label, sep = " - "),
+                  subtitle = paste0(row$species, ", ", row$country, " (", row$biota_group, ")")) +
+    ggplot2::theme_classic(base_size = 12) +
+    ggplot2::theme(legend.position = "bottom",
+                   plot.subtitle = ggplot2::element_text(face = "italic", size = 10))
+}
+
+write_ts_plots <- function(assessment, enriched, dir, fig) {
+  files <- character()
+  for (i in seq_len(nrow(enriched))) {
+    row <- enriched[i, ]
+    a <- assessment$assessment[[row$series]]
+    if (is.null(a) || is.null(a$annualIndex) || nrow(a$annualIndex) == 0) next
+    file <- file.path(dir, paste0(file_safe(row$series), ".png"))
+    ggplot2::ggsave(file, ts_plot(a, row), width = fig$ts_width, height = fig$ts_height,
+                    dpi = fig$dpi)
+    files <- c(files, file)
+  }
+  invisible(files)
+}
+
+## Arctic base map ----
+# Circular polar map down to map$lat_min. Built once per run.
+arctic_basemap <- function(map) {
+  s2 <- sf::sf_use_s2(FALSE)
+  on.exit(suppressMessages(sf::sf_use_s2(s2)))
+  world <- rnaturalearth::ne_countries(scale = "medium", returnclass = "sf") |>
+    sf::st_make_valid() |>
+    sf::st_crop(c(xmin = -180, xmax = 180, ymin = map$lat_min - 5, ymax = 90)) |>
+    sf::st_transform(map$crs) |>
+    sf::st_make_valid()
+  # radius: distance in projected units from the pole to lat_min
+  radius <- abs(sf::st_coordinates(sf::st_transform(
+    sf::st_sfc(sf::st_point(c(0, map$lat_min)), crs = 4326), map$crs))[1, "Y"])
+  circle <- sf::st_buffer(sf::st_sfc(sf::st_point(c(0, 0)), crs = map$crs), radius, nQuadSegs = 90)
+  world <- suppressWarnings(sf::st_intersection(sf::st_geometry(world), circle))
+  list(world = world, circle = circle, crs = map$crs, radius = radius, map = map)
+}
+
+# The base map with point layers on top
+arctic_map <- function(base, ...) {
+  ggplot2::ggplot() +
+    ggplot2::geom_sf(data = base$circle, fill = "white", colour = "grey70") +
+    ggplot2::geom_sf(data = base$world, fill = "grey88", colour = "grey70", linewidth = 0.2) +
+    list(...) +
+    ggplot2::coord_sf(crs = base$crs, xlim = c(-1, 1) * base$radius,
+                      ylim = c(-1, 1) * base$radius, expand = FALSE, datum = NA) +
+    ggplot2::theme_void() +
+    ggplot2::theme(legend.position = "bottom", legend.title.position = "top")
+}
+
+## Spread overlapping points ----
+# Series closer to each other than cluster_km (including several series at
+# the same station) are spread evenly on a circle around their centre, in
+# their original direction from it, so all symbols stay visible. Complete
+# linkage keeps a cluster within cluster_km, so a chain of stations along a
+# coast is not drawn as one ring. Returns points in the map CRS.
+spread_points <- function(data, base) {
+  map <- base$map
+  pts <- sf::st_as_sf(data, coords = c("station_longitude", "station_latitude"), crs = 4326,
+                      remove = FALSE) |>
+    sf::st_transform(base$crs)
+  if (nrow(pts) < 2) return(pts)
+  xy <- sf::st_coordinates(pts)
+  cluster <- stats::cutree(stats::hclust(stats::dist(xy), method = "complete"),
+                           h = map$cluster_km * 1000)
+  new_xy <- xy
+  for (cl in unique(cluster)) {
+    idx <- which(cluster == cl)
+    n <- length(idx)
+    if (n == 1) next
+    centre <- colMeans(xy[idx, , drop = FALSE])
+    # keep the geographical arrangement; series at the same spot by species
+    direction <- atan2(xy[idx, 2] - centre[2], xy[idx, 1] - centre[1])
+    idx <- idx[order(round(direction, 3), pts$species[idx])]
+    radius <- map$spread_km * 1000 * max(1, n / 6)
+    angle <- pi + 2 * pi * (seq_len(n) - 1) / n
+    new_xy[idx, ] <- cbind(centre[1] + radius * cos(angle), centre[2] + radius * sin(angle))
+  }
+  sf::st_geometry(pts) <- sf::st_sfc(lapply(seq_len(nrow(new_xy)), function(i) sf::st_point(new_xy[i, ])),
+                                     crs = base$crs)
+  pts
+}
+
+## Group figures ----
+# Based on group_figure() in Report_AMAP_test.R, split in two figures:
+#   map   one map per biota group, up to three per row
+#   bars  one bar chart per biota group, species side by side and stations in
+#         west-to-east order
+# with one shared legend below each figure.
+#   value          column for the bar height, e.g. "mean_last_year"
+#   fill           column for the symbol and bar fill
+#   fill_scale     fill scale, the same for all groups
+#   outline        column for the symbol and bar outline colour, or NULL (black)
+#   outline_scale  colour scale for `outline`
+# Returns list(map, bars); each has a "height" attribute (inches).
+group_figures <- function(data, base, value, value_label, fill, fill_scale,
+                          outline = NULL, outline_scale = NULL, y_limits = NULL, width = 10) {
+  # keep all fill and outline categories (for the legend), only groups with data
+  data <- dplyr::filter(data, !is.na(.data[[value]])) |>
+    dplyr::mutate(biota_group = droplevels(biota_group))
+  if (nrow(data) == 0) return(NULL)
+  groups <- levels(data$biota_group)
+  labels <- paste0(letters[seq_along(groups)], ") ", groups)
+  pad <- 0.8   # space (in bar widths) on each side of a species panel
+  units <- vapply(groups, function(g) {
+    d <- data[data$biota_group == g, ]
+    nrow(d) + 2 * pad * dplyr::n_distinct(d$species)
+  }, numeric(1))
+  # one bar width (inches) for all groups; the group with the most bars fills
+  # the figure width, but bars are at most 0.5 inch wide
+  bar_unit <- min((width - 0.8) / max(units), 0.5)
+
+  mapping <- if (is.null(outline)) ggplot2::aes(fill = .data[[fill]]) else
+    ggplot2::aes(fill = .data[[fill]], colour = .data[[outline]])
+  fixed <- if (is.null(outline)) list(colour = "black") else list()
+
+  maps <- bars <- list()
+  for (g in groups) {
+    d <- dplyr::filter(data, biota_group == g) |>
+      dplyr::mutate(x = factor(station_code, levels = unique(station_code[order(station_longitude)])))
+    points <- do.call(ggplot2::geom_sf, c(list(data = spread_points(d, base), mapping = mapping,
+                                               shape = d$shape[1], size = 4, stroke = 1), fixed))
+    maps[[g]] <- arctic_map(base, points) + fill_scale + outline_scale +
+      ggplot2::theme(plot.margin = ggplot2::margin(20, 5, 5, 5))
+
+    columns <- do.call(ggplot2::geom_col, c(list(mapping = mapping, width = 0.6, linewidth = 0.6), fixed))
+    bar <- ggplot2::ggplot(d, ggplot2::aes(x = x, y = .data[[value]])) +
+      columns +
+      ggplot2::facet_grid(. ~ species_label, scales = "free_x", space = "free_x",
+                          labeller = ggplot2::labeller(species_label = ggplot2::label_wrap_gen(12))) +
+      ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = pad),
+                                labels = stats::setNames(d$station_label, d$station_code)) +
+      fill_scale + outline_scale +
+      ggplot2::coord_cartesian(ylim = y_limits) +
+      ggplot2::labs(x = NULL, y = value_label) +
+      ggplot2::theme_minimal() +
+      ggplot2::theme(legend.position = "none",
+                     plot.margin = ggplot2::margin(22, 5.5, 5.5, 5.5),
+                     axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
+                     strip.text.x = ggplot2::element_text(face = "italic"))
+    g_width <- 0.8 + bar_unit * units[[g]]
+    bars[[g]] <- cowplot::plot_grid(bar, NULL, nrow = 1, rel_widths = c(g_width, width - g_width))
+  }
+
+  legend <- shared_legend(data, fill, fill_scale, outline, outline_scale)
+  maps <- lapply(maps, function(m) m + ggplot2::theme(legend.position = "none"))
+
+  ncol <- min(length(groups), 3)
+  map_rows <- ceiling(length(groups) / ncol)
+  map_height <- width / ncol * map_rows
+  map_fig <- cowplot::plot_grid(
+    cowplot::plot_grid(plotlist = maps, ncol = ncol, labels = labels,
+                       label_size = 12, hjust = 0, label_x = 0.01),
+    legend, ncol = 1, rel_heights = c(map_height, 0.8))
+  bar_height <- 2.8 * length(groups)
+  bar_fig <- cowplot::plot_grid(
+    cowplot::plot_grid(plotlist = bars, ncol = 1, labels = labels,
+                       label_size = 12, hjust = 0, label_x = 0.01),
+    legend, ncol = 1, rel_heights = c(bar_height, 0.8))
+  list(map = structure(map_fig, height = map_height + 0.8),
+       bars = structure(bar_fig, height = bar_height + 0.8))
+}
+
+# One legend for all panels, with every category of the fill (if discrete)
+# and outline, also those not in the data
+shared_legend <- function(data, fill, fill_scale, outline = NULL, outline_scale = NULL) {
+  f <- data[[fill]]
+  fill_data <- data.frame(v = if (is.factor(f)) factor(levels(f), levels = levels(f)) else
+    range(f, na.rm = TRUE))
+  p <- ggplot2::ggplot() +
+    ggplot2::geom_point(data = fill_data, ggplot2::aes(x = 1, y = 1, fill = v),
+                        shape = 21, size = 4, colour = "black") +
+    fill_scale
+  if (!is.null(outline)) {
+    o <- data[[outline]]
+    outline_data <- data.frame(o = factor(levels(o), levels = levels(o)))
+    p <- p +
+      ggplot2::geom_point(data = outline_data, ggplot2::aes(x = 1, y = 1, colour = o),
+                          shape = 21, size = 4, stroke = 1.2, fill = "white") +
+      outline_scale
+  }
+  p <- p + ggplot2::theme_void() +
+    ggplot2::theme(legend.position = "bottom", legend.box = "horizontal",
+                   legend.title.position = "top")
+  cowplot::get_plot_component(p, "guide-box-bottom")
+}
+
+risk_colours <- function(labels) {
+  stats::setNames(c("#1a9850", "#fee08b", "#fdae61", "#d73027", "#67001f")[seq_along(labels)], labels)
+}
+
+# Mean in the last year: bar height = mean, fill = risk category. Series
+# without thresholds are shown in grey.
+mean_figures <- function(data, base, pp, width) {
+  labels <- unlist(pp$risk_categories)
+  data$risk_fill <- as.character(data$risk_category)
+  colours <- risk_colours(labels)
+  if (any(is.na(data$risk_fill))) {
+    data$risk_fill[is.na(data$risk_fill)] <- "No threshold"
+    colours <- c(colours, "No threshold" = "grey85")
+  }
+  data$risk_fill <- factor(data$risk_fill, levels = names(colours))
+  group_figures(
+    data, base, "mean_last_year",
+    paste0(label_or_code(data$determinand[1], determinand_label), ", mean last year (",
+           data$unit[1], ")"),
+    fill = "risk_fill",
+    fill_scale = ggplot2::scale_fill_manual(values = colours, drop = FALSE,
+                                            name = "Risk category (mean, last year)"),
+    width = width
+  )
+}
+
+# Recent change: one fill scale for all groups, centred on zero; black
+# outline = significant
+change_figures <- function(data, base, pp, width) {
+  sig_levels <- paste0(c("p < ", "p >= "), pp$alpha)
+  data$significant <- factor(ifelse(data$p_recent_change < pp$alpha, sig_levels[1], sig_levels[2]),
+                             levels = sig_levels)
+  lim <- c(-1, 1) * max(abs(data$recent_change), na.rm = TRUE)
+  group_figures(
+    data, base, "recent_change", "recent change (% per year)",
+    fill = "recent_change",
+    fill_scale = ggplot2::scale_fill_gradient2(low = "#08519C", mid = "#F7F7F7", high = "#ca0020",
+                                               midpoint = 0, limits = lim,
+                                               name = "Recent change (% per year)"),
+    outline = "significant",
+    outline_scale = ggplot2::scale_colour_manual(values = stats::setNames(c("black", "grey55"), sig_levels),
+                                                 name = "Trend", drop = FALSE),
+    y_limits = lim, width = width
+  )
+}
+
+## Trend map ----
+# Based on plot_PFAS_arctic_map() in PFAS_trend_maps.Rmd: recent change on
+# one map per biota group, outline = significant
+trend_map <- function(data, base, pp, recent_trend) {
+  data <- dplyr::filter(data, !is.na(recent_change)) |> droplevels()
+  if (nrow(data) == 0) return(NULL)
+  pts <- do.call(rbind, lapply(split(data, data$biota_group, drop = TRUE), spread_points, base = base))
+  sig_levels <- paste0(c("p < ", "p >= "), pp$alpha)
+  pts$significant <- factor(ifelse(pts$p_recent_change < pp$alpha, sig_levels[1], sig_levels[2]),
+                            levels = sig_levels)
+  lim <- c(-1, 1) * max(abs(pts$recent_change), na.rm = TRUE)
+  shapes <- stats::setNames(pts$shape, as.character(pts$biota_group))
+  shapes <- shapes[!duplicated(names(shapes))]
+  arctic_map(base,
+             ggplot2::geom_sf(data = pts, ggplot2::aes(fill = recent_change, colour = significant,
+                                                       shape = biota_group),
+                              size = 3.5, stroke = 0.9)) +
+    ggplot2::scale_fill_gradient2(low = "#08519C", mid = "#F7F7F7", high = "#ca0020",
+                                  midpoint = 0, limits = lim, name = "Change (% per year)") +
+    ggplot2::scale_colour_manual(values = stats::setNames(c("black", "grey55"), sig_levels),
+                                 name = "Trend", drop = FALSE) +
+    ggplot2::scale_shape_manual(values = shapes, guide = "none") +
+    ggplot2::facet_wrap(~biota_group, ncol = min(3, nlevels(pts$biota_group))) +
+    ggplot2::labs(title = paste0(label_or_code(data$determinand[1], determinand_label),
+                                 ": recent change (up to ", recent_trend, " years)")) +
+    ggplot2::theme(strip.text = ggplot2::element_text(size = 11, face = "bold"),
+                   legend.direction = "horizontal")
+}
+
+trend_map_height <- function(data, width) {
+  n <- dplyr::n_distinct(data$biota_group[!is.na(data$recent_change)])
+  width / min(3, n) * ceiling(n / min(3, n)) + 1.5
+}

@@ -13,3 +13,35 @@ harsat:
   AC: [NRC, LRC, MRC, HRC]     # AMAP health risk categories (thresholds_biota.csv)
   recent_trend: 20             # years used for the "recent trend"
   parallel: false              # true: run time series in parallel
+
+postprocessing:
+  determinands: [HG]           # determinands with maps and tables
+  alpha: 0.05                  # significance level for trends
+  # Biota groups (config/lookups/biota_groups.csv) in display order, with the
+  # map symbol (shapes 21-25 can be filled). Species whose group is not in
+  # the lookup are put in "Other". "Fish (habitat unknown)" is HARSAT's
+  # generic Fish/Fish subgroup: flagged, as marine and freshwater fish must
+  # be kept apart.
+  groups:
+    Marine invertebrates: 22
+    Marine fish: 21
+    Freshwater fish: 21
+    Marine mammals: 23
+    Terrestrial mammals: 23
+    Birds: 24
+    Fish (habitat unknown): 25
+    Other: 25
+  # Categories for the fitted mean in the last year, from below the first
+  # threshold in harsat: AC: to above the last one
+  risk_categories: [No risk, Low risk, Moderate risk, High risk, Severe risk]
+  map:
+    crs: "+proj=laea +lat_0=90 +lon_0=0"   # polar Lambert azimuthal equal area
+    lat_min: 50        # southern edge of the circular map
+    cluster_km: 150    # series closer than this are spread on a circle ...
+    spread_km: 120     # ... with this radius (grows with the number of series)
+  figures:
+    dpi: 300
+    ts_width: 7        # time series plots, inches
+    ts_height: 5
+    group_width: 10    # group figures (maps and bar charts)
+    trend_width: 10    # trend map
