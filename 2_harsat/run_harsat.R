@@ -11,7 +11,7 @@
 #   assessment/<who>_assessment.rds          after convergence fixes (used from here on)
 #   oddities/                                HARSAT's data checks
 #   tables/<who>_summary.csv                 HARSAT summary table
-#   figs/                                    HARSAT plots (data, index, auxiliary)
+#   figs/harsat_figs/                        HARSAT plots (data, index, auxiliary)
 #   harsat_info/                             copy of the information files used
 # and in output/<run>/:
 #   convergence_log.csv   non-converged series, what was tried, result

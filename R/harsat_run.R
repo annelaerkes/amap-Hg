@@ -85,7 +85,7 @@ run_harsat <- function(cfg, who) {
 }
 
 ## HARSAT's built-in tables and figures ----
-# output/<run>/<who>/tables/<who>_summary.csv and figs/
+# output/<run>/<who>/tables/<who>_summary.csv and figs/harsat_figs/
 write_harsat_outputs <- function(cfg, who) {
   assessment <- read_assessment(cfg, who)
   harsat::write_summary_table(
@@ -96,7 +96,7 @@ write_harsat_outputs <- function(cfg, who) {
   )
   harsat::plot_assessment(
     assessment,
-    output_dir = output_dir(cfg, who, "figs"),
+    output_dir = output_dir(cfg, who, "figs", "harsat_figs"),
     file_type = c("data", "index", "auxiliary"),
     file_format = "png"
   )
