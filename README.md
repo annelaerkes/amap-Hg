@@ -231,7 +231,6 @@ with an error listing them.
 
 ## Open questions
 
-- Names of the risk categories: to be confirmed by the AMAP secretariat.
 - AMAP region (`amap_arctic_lme`) for the Swedish stations.
 - Which tissue to use for each biota group in the maps and bar charts of the
   mean concentration.
