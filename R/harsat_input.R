@@ -78,6 +78,72 @@ write_harsat_input <- function(cfg, input, who) {
   invisible(files)
 }
 
+distance_km <- function(lat1, lon1, lat2, lon2) {
+  rad <- pi / 180
+  a <- sin((lat2 - lat1) * rad / 2)^2 +
+    cos(lat1 * rad) * cos(lat2 * rad) * sin((lon2 - lon1) * rad / 2)^2
+  6371 * 2 * asin(pmin(1, sqrt(a)))
+}
+
+## Fallback contributors ----
+# A contributor with `fallback: {max_km: ...}` in config/contributors.yml
+# (e.g. ICES) is used in ALL only where no other contributor has the
+# series: its series (station x species x tissue, for the assessed
+# determinands) is left out if another contributor has the same species and
+# tissue at a station within max_km. Species are compared by their
+# reference name in species.csv (e.g. Pusa hispida = Phoca hispida).
+# Returns list(inputs = inputs for ALL, check = one row per series of the
+# fallback contributors: kept or dropped, and the nearest matching series).
+drop_fallback_series <- function(inputs, cfg) {
+  determinands <- unlist(cfg$harsat$determinands)
+  species <- utils::read.csv(here::here(cfg$harsat$info_dir, "species.csv"), fileEncoding = "UTF-8-BOM")
+  reference <- stats::setNames(species$reference_species, species$submitted_species)
+
+  series <- dplyr::bind_rows(lapply(names(inputs), function(code) {
+    inputs[[code]]$contaminants |>
+      dplyr::filter(determinand %in% determinands) |>
+      dplyr::summarise(n_years = dplyr::n_distinct(year), first_year = min(year), last_year = max(year),
+                       .by = c(station_code, species, matrix)) |>
+      dplyr::left_join(dplyr::select(inputs[[code]]$stations, station_code, station_name,
+                                     station_latitude, station_longitude), by = "station_code") |>
+      dplyr::mutate(contributor = code,
+                    reference_species = dplyr::coalesce(lookup(species, reference), species))
+  }))
+
+  is_fallback <- vapply(names(inputs), function(code) !is.null(cfg$contributor_settings[[code]]$fallback),
+                        logical(1))
+  others <- dplyr::filter(series, contributor %in% names(inputs)[!is_fallback])
+  checks <- list()
+  for (code in names(inputs)[is_fallback]) {
+    max_km <- cfg$contributor_settings[[code]]$fallback$max_km
+    own <- dplyr::filter(series, contributor == code)
+    nearest <- lapply(seq_len(nrow(own)), function(i) {
+      cand <- dplyr::filter(others, reference_species == own$reference_species[i], matrix == own$matrix[i])
+      if (nrow(cand) == 0) return(data.frame(other_contributor = NA, other_station = NA, km = NA_real_))
+      km <- distance_km(own$station_latitude[i], own$station_longitude[i],
+                        cand$station_latitude, cand$station_longitude)
+      j <- which.min(km)
+      data.frame(other_contributor = cand$contributor[j], other_station = cand$station_name[j],
+                 km = round(km[j]))
+    })
+    own <- dplyr::bind_cols(own, dplyr::bind_rows(nearest)) |>
+      dplyr::mutate(status = ifelse(!is.na(km) & km <= max_km, "dropped from ALL", "kept"))
+    checks[[code]] <- dplyr::select(own, contributor, station_code, station_name, species, matrix,
+                                    n_years, first_year, last_year, status,
+                                    other_contributor, other_station, km)
+
+    dropped <- dplyr::filter(own, status != "kept")
+    kept <- inputs[[code]]$contaminants |>
+      dplyr::anti_join(dropped, by = c("station_code", "species", "matrix"))
+    # auxiliary rows (e.g. length) of samples that no longer have a
+    # contaminant value
+    kept <- dplyr::filter(kept, sample %in% sample[determinand %in% determinands])
+    inputs[[code]]$contaminants <- kept
+    inputs[[code]]$stations <- dplyr::filter(inputs[[code]]$stations, station_code %in% kept$station_code)
+  }
+  list(inputs = inputs, check = dplyr::bind_rows(checks))
+}
+
 ## Combine the contributors' (prefixed) input into ALL ----
 combine_harsat_input <- function(inputs) {
   list(

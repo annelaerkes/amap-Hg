@@ -5,6 +5,8 @@
 #   output/<run>/<contributor>/harsat_input/<contributor>_biota.csv, _stations.csv
 # Then the combined input for all contributors:
 #   output/<run>/ALL/harsat_input/ALL_biota.csv, ALL_stations.csv
+# Contributors marked as fallback in config/contributors.yml (ICES) are used
+# in ALL only for series no other contributor has.
 
 source(here::here("R", "pipeline.R"))
 source(here::here("R", "harsat_input.R"))
@@ -29,10 +31,19 @@ inputs <- lapply(names(cfg$contributor_settings), function(code) {
 })
 names(inputs) <- names(cfg$contributor_settings)
 
-all <- combine_harsat_input(inputs)
+# ALL: fallback contributors (e.g. ICES) only where no other contributor has
+# the series; what was dropped is listed in ALL/checks/fallback_series.csv
+fallback <- drop_fallback_series(inputs, cfg)
+all <- combine_harsat_input(fallback$inputs)
 write_harsat_input(cfg, all, "ALL")
+if (nrow(fallback$check)) {
+  utils::write.csv(fallback$check, file.path(output_dir(cfg, "ALL", "checks"), "fallback_series.csv"),
+                   row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  message("Fallback: ", sum(fallback$check$status != "kept"), " of ", nrow(fallback$check),
+          " series left out of ALL (ALL/checks/fallback_series.csv)")
+}
 message("ALL: ", nrow(all$contaminants), " rows, ", nrow(all$stations), " stations")
-print(table(all$contaminants$station_code, all$contaminants$determinand))
+print(table(all$contaminants$determinand))
 
 write_run_info(cfg, "conform", list(
   contributors = lapply(inputs, function(x) c(

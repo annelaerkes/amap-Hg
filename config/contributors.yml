@@ -13,9 +13,49 @@ SE:
   stations: [Abiskojaure, Storvindeln]
   contaminants: [Hg]
 
+DK:
+  name: Greenland (AMAP core programme)
+  reader: read_DK
+  country: Greenland
+  # Excel file with one sheet per species. data/DK/ is not in the repository
+  # (unpublished data). If this file is missing but <name>_masked.xlsx is
+  # there (same structure, random values), the masked copy is used.
+  data_file: data/DK/HG_ConversionFiles_2026.xlsx
+  # Location name in the data -> station code in the AMAP station list
+  stations_file: data/reference/AMAP_stations.csv
+  stations:
+    Avanersuaq: A100
+    Ittoqqortoormiit: A90
+    Qeqertarsuaq: A110
+    Nanortalik: A140
+    Isortoq: A120
+  unit: mg/kg          # "ppm ww" / "mg/kg ww" in the file; TO CONFIRM for HGGL05 (no unit given)
+  # Tissue letter in column names (HgM, dwL, ...) -> ICES matrix code.
+  # H is taken as hair (HA) and B as blood (BL), as in the ICES data for the
+  # same stations. TO CONFIRM with the data provider (H could be heart, B
+  # bile). T (teeth) is left out: HARSAT has no matrix code for teeth.
+  tissues: {M: MU, L: LI, K: KI, H: HA, B: BL}
+  tissue_names: {muscle: MU, liver: LI, kidney: KI}   # `tissue` column in long sheets
+  # Basis per matrix; TO CONFIRM for hair (dry weight in the 2021 assessment)
+  basis: {default: W}
+  # Animals without an age class get this subseries (null: no subseries, and
+  # HARSAT deletes them where other animals of the series have one)
+  undefined_subseries: Undefined
+  sheets:
+    HGGL01-HG1: {species: Ursus maritimus, layout: wide, subseries: subseries2}
+    HGGL02-HG1: {species: Pusa hispida, layout: wide, subseries: subseries,
+                 length: standard_length, weight_unit: kg}
+    # length: about 20 in older rows, about 240 in 2025 -> taken as cm and mm
+    HGGL04-HG1: {species: Myoxocephalus scorpius, layout: long, id: idno1, length_mm_above: 100}
+    HGGL05-HG1: {species: Salvelinus alpinus, layout: long, id: idno1, loc: loc2}
+
 ICES:
   name: ICES DOME (AMAP area extraction)
   reader: read_ICES
+  # ICES is used only where no other contributor has the series: in ALL, an
+  # ICES series (station x species x tissue) is left out if another
+  # contributor has the same species and tissue at a station within max_km
+  fallback: {max_km: 150}
   # DOME API /XHAT/GetCFDataZip?is_amap_area=true (biota) and
   # /XHAT/GetStationZip (station dictionary)
   biota_file: data/ICES/ICES_DOME_XHAT_biota_2026112614472388.zip

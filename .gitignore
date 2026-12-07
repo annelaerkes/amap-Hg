@@ -10,5 +10,7 @@ output/*
 !output/.gitkeep
 *.rds
 oddities/
+tools/
 data/ICES/
+data/DK/
 data/reference_table

@@ -19,8 +19,10 @@ they can work with it themselves. The combined assessment (`ALL`) is used for
 the further analysis in this project.
 
 > **Status:** under development. Contributors so far: Sweden (`SE`, from the
-> Swedish national monitoring programme) and ICES (`ICES`, AMAP-area data
-> from the ICES database). More contributors will be added as data arrive.
+> Swedish national monitoring programme), Denmark (Greenland) (`DK`, data
+> from Greenland) and ICES (`ICES`, AMAP-area data from the ICES database,
+> used only for time series no other contributor has delivered). More
+> contributors will be added as data arrive.
 
 ---
 
@@ -107,7 +109,7 @@ Functions in `R/`:
 |---|---|
 | `pipeline.R` | Reads the settings, creates the output folders, writes the run record |
 | `harsat_input.R` | Shared helpers for step 1: code prefixes, input checks, writing the HARSAT files |
-| `read_SE.R`, `read_ICES.R`, … | One **reader** per contributor: converts that contributor's data to the common format |
+| `read_SE.R`, `read_DK.R`, `read_ICES.R`, … | One **reader** per contributor: converts that contributor's data to the common format |
 | `harsat_run.R` | Step 2: loads HARSAT, runs the assessment, convergence fixes, HARSAT's own tables and plots |
 | `postprocessing.R` | Step 3: tables, time series plots, maps and bar charts |
 
@@ -143,6 +145,7 @@ The input data are in `data/`, one folder per contributor.
 | Contributor | Code | Source | In the repository? |
 |---|---|---|---|
 | Sweden | `SE` | The `fmcom` R package (Swedish National Monitoring Programme for Contaminants); station file in `data/SE/` | Station file only; the data come with the `fmcom` package |
+| Denmark (Greenland) | `DK` | Excel file from the data provider in `data/DK/` (one sheet per species); stations from the AMAP station list `data/reference/AMAP_stations.csv`; `country` is Greenland | No (unpublished data) |
 | ICES | `ICES` | Download from the ICES DOME database (see below) into `data/ICES/` | No, download it yourself |
 
 ### Downloading the ICES data
@@ -162,9 +165,16 @@ How ICES records are matched to stations is explained at the top of
 `R/read_ICES.R`. In short, it follows HARSAT's rules for AMAP (match by
 station name for some countries, by coordinates for the others), using the
 ICES station dictionary. Records that cannot be matched are listed in
-`output/<run>/ICES/checks/unmatched.csv`. Countries that deliver their data
-directly to this project (e.g. Sweden) are left out of the ICES data, so no
-data are counted twice.
+`output/<run>/ICES/checks/unmatched.csv`.
+
+The ICES data are a **fallback**: they are used in the combined assessment
+(`ALL`) only for time series that no other contributor has delivered. An
+ICES series (station × species × tissue) is left out of `ALL` when another
+contributor has the same species and tissue at a station within 150 km
+(`fallback: max_km` under `ICES:` in `config/contributors.yml`), so no data
+are counted twice. Which ICES series were kept or left out is listed in
+`output/<run>/ALL/checks/fallback_series.csv`. The ICES contributor's own
+output is not affected.
 
 ---
 
@@ -232,6 +242,12 @@ with an error listing them.
 ## Open questions
 
 - AMAP region (`amap_arctic_lme`) for the Swedish stations.
+- Greenland data (`DK`): the tissue letters `H` and `B` are read as hair and
+  blood (as in the ICES data for the same stations), but `H` could be heart
+  and `B` bile: to be checked with the data provider. Also to be confirmed:
+  the basis for hair (wet weight in the file, dry weight in the 2021
+  assessment), the unit for Arctic char (mg/kg assumed), and how to include
+  teeth (`T`), which HARSAT has no tissue code for.
 - Which tissue to use for each biota group in the maps and bar charts of the
   mean concentration.
 - Whether ICES records reported as `Mytilus` (genus) should be treated as

@@ -4,7 +4,7 @@ run: AMAP_Hg_2026
 
 # Contributors included in this run (codes in config/contributors.yml).
 # The combined assessment (ALL) uses all of them.
-contributors: [SE, ICES]
+contributors: [SE, DK, ICES]
 
 harsat:
   info_dir: config/harsat      # determinand.csv, species.csv, thresholds_biota.csv

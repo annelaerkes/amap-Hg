@@ -238,13 +238,6 @@ ices_station_check <- function(data, stations) {
     dplyr::arrange(country, -station_latitude)
 }
 
-distance_km <- function(lat1, lon1, lat2, lon2) {
-  rad <- pi / 180
-  a <- sin((lat2 - lat1) * rad / 2)^2 +
-    cos(lat1 * rad) * cos(lat2 * rad) * sin((lon2 - lon1) * rad / 2)^2
-  6371 * 2 * asin(pmin(1, sqrt(a)))
-}
-
 ## One lipid weight per sample and matrix ----
 ices_lipid <- function(aux) {
   lipid <- dplyr::filter(aux, param %in% ICES_lipid_params) |>
