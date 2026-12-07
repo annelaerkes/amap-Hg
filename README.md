@@ -252,9 +252,11 @@ with an error listing them.
   mean concentration.
 - Whether ICES records reported as `Mytilus` (genus) should be treated as
   *Mytilus edulis*.
-- Whether to use the ICES life stage (`use_stage: true` in
-  `config/contributors.yml`) to split marine mammal and bird series by age
-  class.
+- Age classes for the ICES data: the Greenland data (`DK`) are split by age
+  class as in the 2021 assessment, but the ICES series (e.g. Faroese pilot
+  whales and seabirds) are not. This would need the ICES life stage and sex
+  combined (`use_stage` in `config/contributors.yml` only uses the stage),
+  unless these data are delivered directly with age classes.
 
 ---
 
