@@ -22,6 +22,23 @@ lookup <- function(x, table) unname(table[as.character(x)])
 
 file_safe <- function(x) gsub("[^A-Za-z0-9]+", "_", as.character(x))
 
+## Real data file, or its masked copy ----
+# Data that may not be shared are kept out of some working copies of the
+# project. Where the real file is missing but a masked copy
+# (<name>_masked.<ext>: same structure, random or example values; see
+# tools/mask_data.R) is there, the masked copy is used, with a message.
+# Returns the path to use, or NA if neither file is there.
+real_or_masked_file <- function(file, who) {
+  if (file.exists(file)) return(file)
+  masked <- sub("(\\.[A-Za-z0-9]+)$", "_masked\\1", file)
+  if (file.exists(masked)) {
+    message(who, ": ", basename(file), " not found - using the MASKED copy ", basename(masked),
+            " (for testing only)")
+    return(masked)
+  }
+  NA_character_
+}
+
 ## Contributor station file, limited to the stations of interest ----
 load_stations <- function(file, stations = NULL) {
   out <- utils::read.csv(here::here(file), check.names = FALSE, na.strings = "",

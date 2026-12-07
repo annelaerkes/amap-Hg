@@ -167,6 +167,18 @@ station name for some countries, by coordinates for the others), using the
 ICES station dictionary. Records that cannot be matched are listed in
 `output/<run>/ICES/checks/unmatched.csv`.
 
+**Data not yet in the ICES database** (e.g. the newest years, before they
+are submitted) can be added as supplement files: list them under
+`supplement_files:` for `ICES` in `config/contributors.yml`, with the
+country. A supplement file is a flat table with one row per measurement and
+the ICES field codes as column names (`MYEAR`, `STATN`, `LATIT`, `LONGI`,
+`SPECI`, `MATRX`, `PARAM`, `VALUE`, …), separated by `;` or `,`. The records
+are matched to the same stations as the extract, so the time series
+continue. A supplement is only used for years the extract does not have for
+that country, so a new extract takes over automatically; these years are
+provisional until then. `output/<run>/ICES/checks/supplements.csv` shows
+which files and years were used.
+
 The ICES data are a **fallback**: they are used in the combined assessment
 (`ALL`) only for time series that no other contributor has delivered. An
 ICES series (station × species × tissue) is left out of `ALL` when another
@@ -251,7 +263,12 @@ with an error listing them.
 - Which tissue to use for each biota group in the maps and bar charts of the
   mean concentration.
 - Whether ICES records reported as `Mytilus` (genus) should be treated as
-  *Mytilus edulis*.
+  *Mytilus edulis*. This concerns the **Icelandic mussel time series only**:
+  Iceland reports *Mytilus edulis* for 1992–2011 and `Mytilus` from 2012 on
+  (also in the 2024–25 supplement files), at the same stations, so each
+  Icelandic mussel series is split in two at 2011/2012. All other countries
+  report *Mytilus edulis* throughout. If confirmed, set `reference_species`
+  to `Mytilus edulis` on the `Mytilus` row of `config/harsat/species.csv`.
 - Age classes for the ICES data: the Greenland data (`DK`) are split by age
   class as in the 2021 assessment, but the ICES series (e.g. Faroese pilot
   whales and seabirds) are not. This would need the ICES life stage and sex

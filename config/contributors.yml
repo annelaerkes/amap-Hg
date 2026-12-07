@@ -69,6 +69,14 @@ ICES:
     # stations of other countries a data country may match (not in HARSAT)
     country_alias:
       Denmark: [Greenland, Faroe Islands]
+  # Data in ICES format that are not in the ICES database yet (flat table
+  # with the ICES field codes as column names, ";" or "," separated). Used
+  # only for years the extract does not have for that country, and matched
+  # to the same stations, so the time series continue. Remove an entry (or
+  # leave it: it is then skipped) once a new extract includes those years.
+  supplement_files:
+    - {file: data/ICES/IS/Contaminants_2024_3.csv, country: Iceland}
+    - {file: data/ICES/IS/Contaminants_2025_1.csv, country: Iceland}
   determinands: [HG]
   auxiliary: [LNMEA, WTMEA, AGMEA, DRYWT%]   # lipid weight is always added
   # Countries delivering their data directly to this project

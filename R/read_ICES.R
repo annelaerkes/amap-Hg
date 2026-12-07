@@ -30,7 +30,13 @@ ICES_lipid_params <- c("LIPIDWT%", "FATWT%", "EXLIP%")
 # `settings`: the ICES entry in config/contributors.yml
 read_ICES <- function(settings) {
   raw <- load_ICES_file(here::here(settings$biota_file))
+  raw$source <- "ICES extract"
   dictionary <- load_ICES_dictionary(here::here(settings$station_dictionary))
+
+  # Data not yet in the ICES database (supplement_files:), for the years
+  # the extract does not have
+  supplements <- load_ICES_supplements(settings, raw)
+  raw <- dplyr::bind_rows(raw, supplements$data)
 
   # Exclusions
   n0 <- nrow(raw)
@@ -68,6 +74,8 @@ read_ICES <- function(settings) {
     contaminants = out,
     stations = stations,
     source = list(biota_file = settings$biota_file, station_dictionary = settings$station_dictionary,
+                  supplement_files = if (nrow(supplements$check)) paste0(
+                    supplements$check$file, " (", supplements$check$status, ")") else "none",
                   raw_rows = n0, excluded_country_rows = excluded_country,
                   records_unmatched = sum(is.na(matched$data$station_code[hg])),
                   records_matched = sum(!is.na(matched$data$station_code[hg]))),
@@ -75,8 +83,87 @@ read_ICES <- function(settings) {
       station_matching = matched$check,
       unmatched = dplyr::filter(matched$check, is.na(station_code)),
       stations = station_check,
-      replicates = attr(out, "replicates")
+      replicates = attr(out, "replicates"),
+      supplements = supplements$check
     )
+  )
+}
+
+## Supplement files ----
+# Data in ICES format that are not in the ICES database yet (e.g. the
+# newest years, before submission). settings$supplement_files: a list of
+# {file, country}. Each file is a flat table, one row per measurement, with
+# the ICES field codes as column names (RLABO, MYEAR, STATN, LATIT, LONGI,
+# SDATE, SPECI, SMPNO, SUBNO, MATRX, PARAM, MUNIT, BASIS, VALUE, ...);
+# separated by ";" or ",", decimal comma or point.
+#
+# The records are added to the extract before the station matching, so
+# they continue the same time series. Years the extract already has for
+# the country are skipped: when a new extract includes them, it takes over.
+# Returns list(data = records in the extract's format, check = one row per file).
+load_ICES_supplements <- function(settings, extract) {
+  data <- list()
+  check <- list()
+  for (entry in settings$supplement_files) {
+    file <- real_or_masked_file(here::here(entry$file), "ICES supplement")
+    if (is.na(file)) {
+      message("ICES supplement: ", entry$file, " not found - skipped")
+      check[[length(check) + 1]] <- data.frame(file = entry$file, country = entry$country,
+                                               status = "file not found", records = 0L)
+      next
+    }
+    x <- ices_read_supplement(file, entry$country)
+    in_extract <- unique(extract$myear[extract$country %in% entry$country])
+    skipped <- intersect(unique(x$myear), in_extract)
+    x <- dplyr::filter(x, !myear %in% in_extract)
+    data[[length(data) + 1]] <- x
+    check[[length(check) + 1]] <- data.frame(
+      file = entry$file, country = entry$country,
+      status = if (nrow(x)) paste("used for", toString(sort(unique(x$myear)))) else "not used",
+      records = nrow(x),
+      hg_records = sum(x$param == "HG"),
+      years_skipped_in_extract = toString(sort(skipped)),
+      read_from = basename(file))
+  }
+  list(data = dplyr::bind_rows(data), check = dplyr::bind_rows(check))
+}
+
+ices_read_supplement <- function(file, country) {
+  first <- readLines(file, n = 1, encoding = "latin1", warn = FALSE)
+  sep <- if (lengths(regmatches(first, gregexpr(";", first))) >
+             lengths(regmatches(first, gregexpr(",", first)))) ";" else ","
+  x <- utils::read.table(file, sep = sep, header = TRUE, quote = "\"", colClasses = "character",
+                         na.strings = c("NA", ""), fileEncoding = "latin1", comment.char = "",
+                         check.names = FALSE, fill = TRUE)
+  names(x) <- tolower(names(x))
+  needed <- c("myear", "statn", "latit", "longi", "speci", "smpno", "subno", "matrx", "param",
+              "munit", "basis", "value")
+  missing <- setdiff(needed, names(x))
+  if (length(missing)) stop("Columns missing in ", basename(file), ": ", toString(toupper(missing)))
+  number <- function(name) {
+    if (!name %in% names(x)) return(rep(NA_real_, nrow(x)))
+    suppressWarnings(as.numeric(sub(",", ".", x[[name]], fixed = TRUE)))
+  }
+  text <- function(name) if (name %in% names(x)) x[[name]] else rep(NA_character_, nrow(x))
+  myear <- as.integer(number("myear"))
+  date <- text("sdate")
+  date <- ifelse(grepl("^[0-9]{8}$", date),
+                 paste(substr(date, 1, 4), substr(date, 5, 6), substr(date, 7, 8), sep = "-"), date)
+  data.frame(
+    country = country, source = paste("supplement:", basename(file)),
+    mprog = text("mprog"), purpm = text("purpm"), rlabo = text("rlabo"),
+    statn = text("statn"), myear = myear, date = date,
+    latitude = number("latit"), longitude = number("longi"),
+    speci_name = text("speci"), worms_accepted_name = NA_character_,
+    sexco = text("sexco"), stage = text("stage"), noinp = text("noinp"),
+    param = toupper(text("param")), matrx = text("matrx"), basis = text("basis"),
+    value = number("value"), munit = tolower(text("munit")),
+    detli = number("detli"), lmqnt = number("lmqnt"), uncrt = number("uncrt"), metcu = text("metcu"),
+    qflag = text("qflag"), vflag = text("vflag"),
+    smpno = text("smpno"), subno = text("subno"),
+    # no ICES database ID yet: sample = year + sample + subsample number
+    tblbioid = paste0("S", myear, "-", text("smpno"), "-", text("subno")),
+    .year = dplyr::coalesce(suppressWarnings(as.integer(substr(date, 1, 4))), myear)
   )
 }
 
@@ -194,7 +281,7 @@ ices_match_stations <- function(data, dictionary, rules) {
     dplyr::summarise(records = dplyr::n(),
                      species = paste(sort(unique(species)), collapse = "; "),
                      first_year = min(myear), last_year = max(myear),
-                     .by = c(country, statn, station_code, method)) |>
+                     .by = c(country, statn, station_code, method, source)) |>
     dplyr::left_join(dplyr::select(dict, station_code, dictionary_name = station_name),
                      by = "station_code") |>
     dplyr::arrange(country, statn, station_code)

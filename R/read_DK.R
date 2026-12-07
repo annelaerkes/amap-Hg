@@ -16,15 +16,9 @@
 # `settings`: the DK entry in config/contributors.yml
 read_DK <- function(settings) {
   stations <- dk_stations(settings)
-  file <- here::here(settings$data_file)
-  # Where the real file is not available, a masked copy (<name>_masked.xlsx:
-  # same structure, random values; see tools/mask_data.R) is used instead
-  masked <- sub("(\\.xlsx?)$", "_masked\\1", file)
-  if (!file.exists(file) && file.exists(masked)) {
-    message("DK: ", basename(file), " not found - using the MASKED copy ", basename(masked),
-            " (random values, for testing only)")
-    file <- masked
-  }
+  # the real file, or its masked copy where the real file is not available
+  file <- real_or_masked_file(here::here(settings$data_file), "DK")
+  if (is.na(file)) stop("DK: data file not found: ", settings$data_file)
   parts <- lapply(names(settings$sheets), function(sheet) {
     dk_read_sheet(file, sheet, settings$sheets[[sheet]], settings)
   })
