@@ -127,7 +127,7 @@ For each contributor and for `ALL`, in `output/<run>/<who>/`:
 | `tables/` | HARSAT's summary table, the same with biota groups and risk categories, tables per biota group, trend summary |
 | `figs/harsat_figs/` | HARSAT's own plots |
 | `figs/ts/` | Time series plot per series |
-| `figs/maps/` | Maps and bar charts of the mean in the last year (by risk category) and of the recent change; `*_rect.png` are rectangular maps in the style of the AMAP 2021 Hg assessment |
+| `figs/maps/` | Maps and bar charts of the mean in the last year (by risk category) and of the recent change; `*_rect.png` are rectangular maps in the style of the AMAP 2021 Hg assessment; `*_mean_bars_<group>.png` are bar charts of the mean split by group, tissue and species, with age classes side by side (marine mammals and birds have a figure each, the other groups share one) |
 
 In `output/<run>/`:
 

@@ -12,6 +12,8 @@
 #   figs/ts/<series>.png                time series plots
 #   figs/maps/<det>_mean_map.png        mean in the last year by risk category: maps
 #   figs/maps/<det>_mean_bars.png       ... and bar charts
+#   figs/maps/<det>_mean_bars_<group>.png   the mean by group, tissue and species
+#                                       (marine_mammals, birds, other_groups)
 #   figs/maps/<det>_change_map.png      recent change: maps
 #   figs/maps/<det>_change_bars.png     ... and bar charts
 #   figs/maps/<det>_trend_map.png       recent change, one map per biota group
@@ -53,6 +55,15 @@ for (who in who_run) {
   for (det in unlist(pp$determinands)) {
     d <- dplyr::filter(enriched, determinand == det)
     if (nrow(d) == 0) next
+    # Bar charts of the mean by group, tissue and species (one file per
+    # group with a figure of its own, one for the other groups)
+    tissue_bars <- mean_tissue_bars(d, pp, fig$group_width)
+    for (name in names(tissue_bars)) {
+      ggplot2::ggsave(file.path(maps_dir, paste0(det, "_mean_bars_", name, ".png")),
+                      tissue_bars[[name]], bg = "white", width = fig$group_width,
+                      height = attr(tissue_bars[[name]], "height"), dpi = fig$dpi, limitsize = FALSE)
+    }
+
     for (b in names(bases)) {
       suffix <- if (b == "circle") "" else paste0("_", b)
       for (type in c("mean", "change")) {

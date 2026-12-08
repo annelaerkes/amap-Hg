@@ -500,3 +500,85 @@ trend_map_height <- function(data, width, aspect = 1) {
   n <- dplyr::n_distinct(data$biota_group[!is.na(data$recent_change) & !is.na(data$p_recent_change)])
   width / min(3, n) * ceiling(n / min(3, n)) * aspect + 1.5
 }
+
+## Bar charts by tissue ----
+# Mean in the last year, split by biota group -> tissue -> species:
+#   one row per group and tissue (bars in a row share the y-axis),
+#   one panel per species within a row,
+#   one bar per station and age class (subseries) within a panel, stations
+#   west to east and the age classes in the order of
+#   postprocessing: tissue_bars: age_classes (e.g. juvenile before adult).
+# Groups in postprocessing: tissue_bars: own_figure get a figure each; the
+# other groups share one. Returns a named list of figures (the name is used
+# in the file name); each has a "height" attribute (inches).
+mean_tissue_bars <- function(data, pp, width) {
+  settings <- pp$tissue_bars
+  classes <- unlist(settings$age_classes)
+  class_labels <- stats::setNames(tolower(gsub("([a-z])([A-Z])", "\\1 \\2", classes)), classes)
+  class_labels <- sub(" ([fm])$", " \\U\\1", class_labels, perl = TRUE)   # adult F, adult M
+
+  colours <- risk_colours(unlist(pp$risk_categories))
+  data <- dplyr::filter(data, !is.na(mean_last_year)) |>
+    dplyr::mutate(
+      risk_fill = dplyr::coalesce(as.character(risk_category), "No threshold"),
+      tissue = label_or_code(matrix, matrix_label),
+      subseries = if ("subseries" %in% names(data)) as.character(subseries) else NA_character_,
+      class = factor(subseries, levels = union(classes, sort(unique(stats::na.omit(subseries))))),
+      bar_label = ifelse(is.na(subseries), station_short,
+                         paste0(station_short, " \u2013 ",
+                                dplyr::coalesce(unname(class_labels[subseries]), subseries)))
+    )
+  if (nrow(data) == 0) return(list())
+  if (any(data$risk_fill == "No threshold")) colours <- c(colours, "No threshold" = "grey85")
+  data$risk_fill <- factor(data$risk_fill, levels = names(colours))
+  fill_scale <- function(guide = "none") {
+    ggplot2::scale_fill_manual(values = colours, drop = FALSE, guide = guide,
+                               name = "Risk category (mean, last year)")
+  }
+
+  groups <- levels(droplevels(data$biota_group))
+  own <- intersect(unlist(settings$own_figure), groups)
+  sets <- c(stats::setNames(as.list(own), tolower(file_safe(own))),
+            list(other_groups = setdiff(groups, own)))
+  sets <- sets[lengths(sets) > 0]
+
+  pad <- 0.8   # space (in bar widths) on each side of a species panel
+  lapply(sets, function(set) {
+    d <- dplyr::filter(data, biota_group %in% set) |>
+      dplyr::arrange(biota_group, tissue, species_label, station_longitude, station_code, class)
+    d$row <- paste(d$biota_group, d$tissue, sep = " \u2013 ")
+    rows <- unique(d$row)
+    units <- vapply(rows, function(r) {
+      x <- d[d$row == r, ]
+      nrow(x) + 2 * pad * dplyr::n_distinct(x$species_label)
+    }, numeric(1))
+    bar_unit <- min((width - 0.9) / max(units), 0.45)
+
+    plots <- lapply(rows, function(r) {
+      x <- d[d$row == r, ]
+      x$key <- factor(seq_len(nrow(x)))   # keeps the order of the bars
+      p <- ggplot2::ggplot(x, ggplot2::aes(x = key, y = mean_last_year, fill = risk_fill)) +
+        ggplot2::geom_col(width = 0.65, colour = "black", linewidth = 0.4) +
+        ggplot2::facet_grid(. ~ species_label, scales = "free_x", space = "free_x",
+                            labeller = ggplot2::labeller(species_label = ggplot2::label_wrap_gen(14))) +
+        ggplot2::scale_x_discrete(labels = stats::setNames(x$bar_label, x$key),
+                                  expand = ggplot2::expansion(add = pad)) +
+        fill_scale() +
+        ggplot2::labs(x = NULL, y = paste0(label_or_code(x$determinand[1], determinand_label), " (",
+                                           x$unit[1], " ", label_or_code(x$basis[1], basis_label), ")")) +
+        ggplot2::theme_minimal(base_size = 10) +
+        ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
+                       strip.text.x = ggplot2::element_text(face = "italic"),
+                       plot.margin = ggplot2::margin(20, 5.5, 2, 5.5))
+      row_width <- 0.9 + bar_unit * units[[r]]
+      cowplot::plot_grid(p, NULL, nrow = 1, rel_widths = c(row_width, width - row_width))
+    })
+    body <- cowplot::plot_grid(plotlist = plots, ncol = 1,
+                               labels = paste0(letters[seq_along(rows)], ") ", rows),
+                               label_size = 11, hjust = 0, label_x = 0.01)
+    legend <- shared_legend(d, "risk_fill", fill_scale(guide = "legend"))
+    height <- 2.7 * length(rows)
+    structure(cowplot::plot_grid(body, legend, ncol = 1, rel_heights = c(height, 0.8)),
+              height = height + 0.8)
+  })
+}

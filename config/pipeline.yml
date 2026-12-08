@@ -34,6 +34,13 @@ postprocessing:
   # Categories for the fitted mean in the last year, from below the first
   # threshold in harsat: AC: to above the last one
   risk_categories: [No risk, Low risk, Moderate risk, High risk, Severe risk]
+  # Bar charts of the mean by group -> tissue -> species (files
+  # <det>_mean_bars_<group>.png): groups with a figure of their own (the
+  # others share one), and the order of the age classes (subseries) within
+  # a species
+  tissue_bars:
+    own_figure: [Marine mammals, Birds]
+    age_classes: [juvenile, adult, AdultF, AdultM, Undefined]
   map:
     crs: "+proj=laea +lat_0=90 +lon_0=0"   # polar Lambert azimuthal equal area
     lat_min: 50        # southern edge of the circular map
