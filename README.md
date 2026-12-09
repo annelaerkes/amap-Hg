@@ -57,6 +57,15 @@ For someone who has R installed but does not write R code regularly.
 A full run takes a few minutes for Hg. Step 3 can be run on its own (without
 HARSAT) once step 2 has been run: `source("3_postprocessing/postprocess.R")`.
 
+**HARSAT html reports** (optional): after step 2, run
+`source("2_harsat/html_reports.R")` from RStudio. It writes one html report
+per time series (data and fitted model, statistical summaries, a short
+interpretation) to `figs/harsat_reports/`, for the assessments listed under
+`harsat: html_reports:` in `config/pipeline.yml`. Each report is about 1 MB
+and takes a few seconds. It needs the packages `rmarkdown` and `knitr`
+(`install.packages(c("rmarkdown", "knitr"))`) and pandoc, which comes with
+RStudio.
+
 ---
 
 ## How the pipeline works
@@ -126,6 +135,7 @@ For each contributor and for `ALL`, in `output/<run>/<who>/`:
 | `harsat_info/` | Copy of the HARSAT reference files used, so a contributor can rerun the assessment |
 | `tables/` | HARSAT's summary table, the same with biota groups and risk categories, tables per biota group, trend summary |
 | `figs/harsat_figs/` | HARSAT's own plots |
+| `figs/harsat_reports/` | HARSAT's html report per time series (optional, see above) |
 | `figs/ts/` | Time series plot per series |
 | `figs/maps/` | Maps and bar charts of the mean in the last year (by risk category) and of the recent change; `*_rect.png` are rectangular maps in the style of the AMAP 2021 Hg assessment; `*_mean_bars_<group>.png` are bar charts of the mean split by group, tissue and species, with age classes side by side (marine mammals and birds have a figure each, the other groups share one) |
 
@@ -225,6 +235,7 @@ to be changed. The most important settings:
 | `harsat: determinands` | Determinands assessed (`HG`); biological variables (length, weight, dry weight, lipid) are used as auxiliary variables |
 | `harsat: AC` | Thresholds used: the AMAP Hg risk thresholds `NRC`, `LRC`, `MRC`, `HRC` from `config/harsat/thresholds_biota.csv` |
 | `harsat: recent_trend` | Number of years used for the "recent trend" |
+| `harsat: html_reports` | Assessments that get HARSAT's html reports (`2_harsat/html_reports.R`) |
 | `postprocessing: groups` | Biota groups in display order, and their map symbol |
 | `postprocessing: risk_categories` | Names of the risk categories (provisional) |
 | `postprocessing: map`, `map_rectangle` | Projection, extent and look of the round and rectangular maps |

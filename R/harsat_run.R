@@ -108,6 +108,37 @@ read_assessment <- function(cfg, who) {
                     paste0(who, "_assessment.rds")))
 }
 
+## HARSAT's html reports ----
+# One html report per time series (HARSAT's report_assessment(): data and
+# fitted model, statistical summaries, a short interpretation), from the
+# saved assessment. Written to output/<run>/<who>/figs/harsat_reports/.
+# About 1 MB and a few seconds per report. Needs HARSAT loaded, the
+# packages rmarkdown and knitr, and pandoc (comes with RStudio).
+# Returns the number of reports written.
+write_harsat_reports <- function(cfg, who) {
+  assessment <- read_assessment(cfg, who)
+  n <- nrow(assessment$timeSeries)
+  if (n == 0) return(0L)
+  dir <- output_dir(cfg, who, "figs", "harsat_reports")
+  message(who, ": writing ", n, " html reports to ", dir)
+  harsat::report_assessment(assessment, output_dir = dir, max_report = n)
+  n
+}
+
+check_report_tools <- function() {
+  missing <- c("rmarkdown", "knitr")[!vapply(c("rmarkdown", "knitr"), requireNamespace,
+                                                logical(1), quietly = TRUE)]
+  if (length(missing)) {
+    stop("Install these packages for the html reports: ", toString(missing),
+         "\n  install.packages(c(", toString(dQuote(missing, FALSE)), "))", call. = FALSE)
+  }
+  if (!rmarkdown::pandoc_available()) {
+    stop("pandoc was not found. Run the script from RStudio (which includes pandoc), ",
+         "or install pandoc (https://pandoc.org).", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 ## Copy of the information files, so the contributor can rerun HARSAT ----
 copy_harsat_info <- function(cfg, who) {
   dir <- output_dir(cfg, who, "harsat_info")

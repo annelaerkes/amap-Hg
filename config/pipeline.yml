@@ -13,6 +13,10 @@ harsat:
   AC: [NRC, LRC, MRC, HRC]     # AMAP health risk categories (thresholds_biota.csv)
   recent_trend: 20             # years used for the "recent trend"
   parallel: false              # true: run time series in parallel
+  # Assessments that get HARSAT's html reports (2_harsat/html_reports.R),
+  # one per time series, about 1 MB each. ALL repeats the contributors'
+  # series, so it is left out by default.
+  html_reports: [SE, DK, ICES]
 
 postprocessing:
   determinands: [HG]           # determinands with maps and tables
