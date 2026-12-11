@@ -15,6 +15,13 @@ matrix_label <- c(MU = "muscle", LI = "liver", KI = "kidney", SB = "soft body",
                   HA = "hair", WO = "whole organism")
 basis_label <- c(W = "ww", D = "dw", L = "lw")
 
+# Age class (subseries) as text: AdultF -> "adult F", juvenile -> "juvenile",
+# Undefined -> "undefined"
+age_class_label <- function(x) {
+  x <- tolower(gsub("([a-z])([A-Z])", "\\1 \\2", x))
+  sub(" ([fm])$", " \\U\\1", x, perl = TRUE)
+}
+
 label_or_code <- function(x, table) {
   out <- unname(table[as.character(x)])
   ifelse(is.na(out), as.character(x), out)
@@ -181,6 +188,24 @@ ts_plot <- function(a, row) {
       ggplot2::annotate("text", x = -Inf, y = AC, label = names(AC), hjust = -0.2,
                         vjust = -0.4, size = 3, colour = "#d73027")
   }
+  # Values above the axis (1.5 x the highest annual mean) are not drawn
+  # themselves: a triangle at the top of the plot marks each year with at
+  # least one such value
+  above <- obs |>
+    dplyr::filter(concentration > ymax) |>
+    dplyr::distinct(year) |>
+    dplyr::mutate(y = ymax * 0.97)
+  if (nrow(above)) {
+    p <- p +
+      ggplot2::geom_point(data = above, ggplot2::aes(y = y), shape = 24, size = 2.2,
+                          fill = "white", colour = "black")
+  }
+
+  # age class (subseries) in the title, where the series is split by age
+  title <- paste(row$station_label, row$species_label, sep = " - ")
+  subseries <- if ("subseries" %in% names(row)) as.character(row$subseries) else NA_character_
+  if (!is.na(subseries) && subseries != "") title <- paste0(title, " (", age_class_label(subseries), ")")
+
   p +
     ggplot2::geom_point(data = obs, ggplot2::aes(y = concentration, colour = censored),
                         size = 0.8, alpha = 0.6) +
@@ -189,8 +214,7 @@ ts_plot <- function(a, row) {
                                  labels = c(`FALSE` = "above LOQ", `TRUE` = "below LOQ/LOD"),
                                  name = NULL) +
     ggplot2::coord_cartesian(ylim = c(0, ymax)) +
-    ggplot2::labs(x = NULL, y = y_label,
-                  title = paste(row$station_label, row$species_label, sep = " - "),
+    ggplot2::labs(x = NULL, y = y_label, title = title,
                   subtitle = paste0(row$species, ", ", row$country, " (", row$biota_group, ")")) +
     ggplot2::theme_classic(base_size = 12) +
     ggplot2::theme(legend.position = "bottom",
@@ -514,8 +538,6 @@ trend_map_height <- function(data, width, aspect = 1) {
 mean_tissue_bars <- function(data, pp, width) {
   settings <- pp$tissue_bars
   classes <- unlist(settings$age_classes)
-  class_labels <- stats::setNames(tolower(gsub("([a-z])([A-Z])", "\\1 \\2", classes)), classes)
-  class_labels <- sub(" ([fm])$", " \\U\\1", class_labels, perl = TRUE)   # adult F, adult M
 
   colours <- risk_colours(unlist(pp$risk_categories))
   data <- dplyr::filter(data, !is.na(mean_last_year)) |>
@@ -526,7 +548,7 @@ mean_tissue_bars <- function(data, pp, width) {
       class = factor(subseries, levels = union(classes, sort(unique(stats::na.omit(subseries))))),
       bar_label = ifelse(is.na(subseries), station_short,
                          paste0(station_short, " \u2013 ",
-                                dplyr::coalesce(unname(class_labels[subseries]), subseries)))
+                                age_class_label(subseries)))
     )
   if (nrow(data) == 0) return(list())
   if (any(data$risk_fill == "No threshold")) colours <- c(colours, "No threshold" = "grey85")
