@@ -4,7 +4,8 @@ run: AMAP_Hg_2026
 
 # Contributors included in this run (codes in config/contributors.yml).
 # The combined assessment (ALL) uses all of them.
-contributors: [SE, DK, ICES]
+# Write "NO" (Norway) in quotes: unquoted, YAML reads NO as false
+contributors: [SE, DK, "NO", ICES]
 
 harsat:
   info_dir: config/harsat      # determinand.csv, species.csv, thresholds_biota.csv
@@ -16,7 +17,7 @@ harsat:
   # Assessments that get HARSAT's html reports (2_harsat/html_reports.R),
   # one per time series, about 1 MB each. ALL repeats the contributors'
   # series, so it is left out by default.
-  html_reports: [SE, DK, ICES]
+  html_reports: [SE, DK, "NO", ICES]
   # Thresholds shown in the html reports. HARSAT's report template allows
   # only NRC and one more threshold, so the reports show two of the four
   # (see the README). All other output uses all thresholds in AC.

@@ -49,6 +49,23 @@ DK:
     HGGL04-HG1: {species: Myoxocephalus scorpius, layout: long, id: idno1, length_mm_above: 100}
     HGGL05-HG1: {species: Salvelinus alpinus, layout: long, id: idno1, loc: loc2}
 
+"NO":   # in quotes: unquoted, YAML reads NO as false
+  name: Norway (Norwegian Polar Institute, mammals)
+  reader: read_NO
+  country: Norway
+  # Export from the NPI database, one row per measurement. data/NO/ is not
+  # in the repository. If this file is missing but <name>_masked.csv is
+  # there (an example with the same structure), the example is used.
+  data_file: data/NO/Hg_AMAP_NO_mammals.csv
+  # All records at one station, as in the 2021 assessment: Svalbard
+  # (77.88 N, 20.98 E) in the AMAP station list
+  stations_file: data/reference/AMAP_stations.csv
+  station: A47001
+  hg_types: [THg]                        # measurementType values read as HG
+  tissues: {hair: HA, liver: LI}         # `matrix` column -> ICES matrix code
+  units: {µg/g: ug/g, mg/kg: mg/kg, ng/g: ng/g}
+  species_names: {Vulpes lagopus lagopus: Vulpes lagopus}   # to match species.csv
+
 ICES:
   name: ICES DOME (AMAP area extraction)
   reader: read_ICES

@@ -20,7 +20,8 @@ the further analysis in this project.
 
 > **Status:** under development. Contributors so far: Sweden (`SE`, from the
 > Swedish national monitoring programme), Denmark (Greenland) (`DK`, data
-> from Greenland) and ICES (`ICES`, AMAP-area data from the ICES database,
+> from Greenland), Norway (`NO`, mammal data from the Norwegian Polar
+> Institute) and ICES (`ICES`, AMAP-area data from the ICES database,
 > used only for time series no other contributor has delivered). More
 > contributors will be added as data arrive.
 
@@ -156,7 +157,15 @@ The input data are in `data/`, one folder per contributor.
 |---|---|---|---|
 | Sweden | `SE` | The `fmcom` R package (Swedish National Monitoring Programme for Contaminants); station file in `data/SE/` | Station file only; the data come with the `fmcom` package |
 | Denmark (Greenland) | `DK` | Excel file from the data provider in `data/DK/` (one sheet per species); stations from the AMAP station list `data/reference/AMAP_stations.csv`; `country` is Greenland | No (unpublished data) |
+| Norway | `NO` | Export from the Norwegian Polar Institute database in `data/NO/` (polar bear hair, Arctic fox liver; one row per measurement); all records at the station Svalbard (`A47001` in the AMAP station list), as in the 2021 assessment | No |
 | ICES | `ICES` | Download from the ICES DOME database (see below) into `data/ICES/` | No, download it yourself |
+
+Note for `NO`: the year is taken from `eventDate`. Arctic fox records have
+no date, only the trapping season at the start of `recordNumber` (e.g.
+`1999-2000_36`); the second year of the season is used (1999-2000 → 2000),
+as in the 2021 assessment. In `config/pipeline.yml` and
+`config/contributors.yml` the code must be written in quotes (`"NO"`):
+unquoted, YAML reads `NO` as "false".
 
 ### Downloading the ICES data
 
@@ -285,6 +294,12 @@ with an error listing them.
   whales and seabirds) are not. This would need the ICES life stage and sex
   combined (`use_stage` in `config/contributors.yml` only uses the stage),
   unless these data are delivered directly with age classes.
+- Norwegian data (`NO`): the file has no age classes (`lifeStage` is empty),
+  while the 2021 assessment split the Svalbard polar bear hair series into
+  adult females and juveniles. Asked the data provider.
+- Arctic fox (*Vulpes lagopus*) is a marine mammal in the AMAP species file
+  (`config/harsat/species.csv`), so it appears with the marine mammals in
+  the figures. Asked the AMAP secretariat whether this is intended.
 
 ---
 
