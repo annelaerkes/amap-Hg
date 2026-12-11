@@ -291,3 +291,20 @@ with an error listing them.
 ## Acknowledgements
 
 The assessments use [HARSAT](https://github.com/osparcomm/HARSAT).
+
+---
+
+## Known issues
+
+- **HARSAT html reports show only two of the four AMAP thresholds.** HARSAT's
+  report template (`report_assessment()`) allows at most one threshold of
+  each kind: NRC (or BAC), one environmental threshold and one human health
+  threshold. With all four AMAP thresholds (`NRC`, `LRC`, `MRC`, `HRC`) it
+  stops with the error "multiple BACs, EACs or HQSs identified". For now the
+  reports are made with `NRC` and `LRC` only (`harsat: html_report_AC:` in
+  `config/pipeline.yml`); `MRC` and `HRC` do not appear in the reports. The
+  assessment, the summary tables and the risk categories in our own figures
+  use all four thresholds. The template also describes every series in terms
+  of "marine life", including freshwater fish and terrestrial mammals. This
+  has been raised with the AMAP secretariat (December 2026), so that the
+  template can be extended to the AMAP risk categories.

@@ -17,6 +17,10 @@ harsat:
   # one per time series, about 1 MB each. ALL repeats the contributors'
   # series, so it is left out by default.
   html_reports: [SE, DK, ICES]
+  # Thresholds shown in the html reports. HARSAT's report template allows
+  # only NRC and one more threshold, so the reports show two of the four
+  # (see the README). All other output uses all thresholds in AC.
+  html_report_AC: [NRC, LRC]
 
 postprocessing:
   determinands: [HG]           # determinands with maps and tables

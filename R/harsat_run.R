@@ -119,10 +119,32 @@ write_harsat_reports <- function(cfg, who) {
   assessment <- read_assessment(cfg, who)
   n <- nrow(assessment$timeSeries)
   if (n == 0) return(0L)
+  assessment <- limit_report_thresholds(assessment, unlist(cfg$harsat$html_report_AC))
   dir <- output_dir(cfg, who, "figs", "harsat_reports")
   message(who, ": writing ", n, " html reports to ", dir)
   harsat::report_assessment(assessment, output_dir = dir, max_report = n)
   n
+}
+
+# HARSAT's report template allows at most one threshold of each kind: NRC
+# (or BAC), one environmental threshold (any other name) and one human
+# health threshold. With all four AMAP thresholds (NRC, LRC, MRC, HRC) it
+# stops with "multiple BACs, EACs or HQSs identified". The reports are
+# therefore made from a copy of the assessment that keeps only the
+# thresholds in `keep` (config harsat: html_report_AC:, e.g. NRC and LRC).
+# The saved assessment and all other output keep all thresholds.
+limit_report_thresholds <- function(assessment, keep) {
+  if (is.null(keep)) return(assessment)
+  assessment$info$AC <- intersect(assessment$info$AC, keep)
+  assessment$assessment <- lapply(assessment$assessment, function(a) {
+    if (is.null(a)) return(a)
+    if (!is.null(a$AC)) a$AC <- a$AC[names(a$AC) %in% keep]
+    if (!is.null(a$reference.values)) {
+      a$reference.values <- a$reference.values[row.names(a$reference.values) %in% keep, , drop = FALSE]
+    }
+    a
+  })
+  assessment
 }
 
 check_report_tools <- function() {
