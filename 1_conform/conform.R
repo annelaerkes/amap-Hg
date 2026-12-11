@@ -45,9 +45,25 @@ if (nrow(fallback$check)) {
 message("ALL: ", nrow(all$contaminants), " rows, ", nrow(all$stations), " stations")
 print(table(all$contaminants$determinand))
 
+# Variants (config pipeline.yml variants:), e.g. ALL/last20: the same
+# input, cut to the last years, in output/<run>/ALL/last20/harsat_input/
+windows <- list()
+for (who in variant_assessments(cfg)) {
+  base <- sub("/.*$", "", who)
+  source_input <- if (base == "ALL") all else inputs[[base]]
+  if (is.null(source_input)) stop("Variant for an assessment not in this run: ", who)
+  variant <- variant_input(source_input, cfg$variants[[variant_of(who)]], unlist(cfg$harsat$determinands))
+  write_harsat_input(cfg, variant$input, who)
+  yaml::write_yaml(variant$window, file.path(output_dir(cfg, who, "harsat_input"), "window.yml"))
+  windows[[who]] <- variant$window
+  message(who, ": ", variant$window$first_year, "-", variant$window$last_year, ", ",
+          nrow(variant$input$contaminants), " rows, ", nrow(variant$input$stations), " stations")
+}
+
 write_run_info(cfg, "conform", list(
   contributors = lapply(inputs, function(x) c(
     x$source,
     list(rows = nrow(x$contaminants), stations = nrow(x$stations))
-  ))
+  )),
+  variants = if (length(windows)) windows else "none"
 ))

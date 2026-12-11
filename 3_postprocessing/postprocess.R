@@ -19,6 +19,9 @@
 #   figs/maps/<det>_trend_map.png       recent change, one map per biota group
 #   figs/maps/*_rect.png                the same maps on the rectangular map
 #                                       (postprocessing: map_rectangle:)
+# The same for variants (e.g. ALL/last20/), with the change labelled by the
+# variant's years. And, for an assessment with a variant:
+#   tables/<who>_trends_full_and_<variant>.csv   both trends side by side
 
 source(here::here("R", "pipeline.R"))
 source(here::here("R", "harsat_run.R"))   # read_assessment()
@@ -27,7 +30,8 @@ source(here::here("R", "postprocessing.R"))
 cfg <- load_config()
 pp <- cfg$postprocessing
 fig <- pp$figures
-who_all <- c(cfg$contributors, "ALL")
+# the contributors, ALL, and the variants (e.g. "ALL/last20")
+who_all <- c(cfg$contributors, "ALL", variant_assessments(cfg))
 who_run <- if (exists("post_who")) post_who else who_all
 
 # Circular maps, and (if set) the additional rectangular maps (*_rect.png),
@@ -44,11 +48,23 @@ for (who in who_run) {
   maps_dir <- fresh_output_dir(cfg, who, "figs", "maps")
 
   enriched <- enrich_summary(read_summary(cfg, who), cfg)
-  utils::write.csv(enriched, file.path(tables_dir, paste0(who, "_summary_groups.csv")),
+
+  # what the change is: HARSAT's recent change in the main runs, the trend
+  # over the window in a variant (e.g. "change 2006-2025")
+  variant <- variant_of(who)
+  if (is.na(variant)) {
+    change_label <- "recent change"
+    trend_label <- paste0("recent change (up to ", cfg$harsat$recent_trend, " years)")
+  } else {
+    window <- read_variant_window(cfg, who)
+    change_label <- paste0("change ", window$first_year, "–", window$last_year)
+    trend_label <- paste0(change_label, " (only data from these years)")
+  }
+  utils::write.csv(enriched, file.path(tables_dir, paste0(file_id(who), "_summary_groups.csv")),
                    row.names = FALSE, na = "")
   write_group_tables(enriched, tables_dir, unlist(pp$determinands))
   utils::write.csv(trend_summary(enriched, unlist(pp$determinands)),
-                   file.path(tables_dir, paste0(who, "_trend_summary.csv")), row.names = FALSE)
+                   file.path(tables_dir, paste0(file_id(who), "_trend_summary.csv")), row.names = FALSE)
 
   ts_files <- write_ts_plots(read_assessment(cfg, who), enriched,
                              fresh_output_dir(cfg, who, "figs", "ts"), fig)
@@ -69,7 +85,7 @@ for (who in who_run) {
       suffix <- if (b == "circle") "" else paste0("_", b)
       for (type in c("mean", "change")) {
         figs <- if (type == "mean") mean_figures(d, bases[[b]], pp, fig$group_width) else
-          change_figures(d, bases[[b]], pp, fig$group_width)
+          change_figures(d, bases[[b]], pp, fig$group_width, label = change_label)
         # bar charts do not depend on the map: written once
         parts <- if (b == "circle") names(figs) else "map"
         for (part in intersect(parts, names(figs))) {
@@ -78,7 +94,7 @@ for (who in who_run) {
                           height = attr(figs[[part]], "height"), dpi = fig$dpi)
         }
       }
-      p <- trend_map(d, bases[[b]], pp, cfg$harsat$recent_trend)
+      p <- trend_map(d, bases[[b]], pp, cfg$harsat$recent_trend, label = trend_label)
       if (!is.null(p)) {
         ggplot2::ggsave(file.path(maps_dir, paste0(det, "_trend_map", suffix, ".png")), p, bg = "white",
                         width = fig$trend_width,
@@ -88,4 +104,18 @@ for (who in who_run) {
     }
   }
   message(who, ": ", nrow(enriched), " series, ", length(ts_files), " time series plots")
+}
+
+# Trends over the whole series and over the variant's years side by side:
+# output/<run>/<who>/tables/<who>_trends_full_and_<variant>.csv
+for (vw in intersect(variant_assessments(cfg), who_run)) {
+  main_who <- sub("/.*$", "", vw)
+  name <- variant_of(vw)
+  main <- enrich_summary(read_summary(cfg, main_who), cfg)
+  var <- enrich_summary(read_summary(cfg, vw), cfg)
+  combined <- trends_full_and_variant(main, var, read_variant_window(cfg, vw), name)
+  file <- file.path(output_dir(cfg, main_who, "tables"),
+                    paste0(file_id(main_who), "_trends_full_and_", name, ".csv"))
+  utils::write.csv(combined, file, row.names = FALSE, na = "")
+  message(main_who, ": trends over the whole series and ", name, " in ", basename(file))
 }

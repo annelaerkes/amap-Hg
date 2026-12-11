@@ -29,7 +29,7 @@ label_or_code <- function(x, table) {
 
 ## Summary table ----
 read_summary <- function(cfg, who) {
-  file <- file.path(output_dir(cfg, who, "tables", create = FALSE), paste0(who, "_summary.csv"))
+  file <- file.path(output_dir(cfg, who, "tables", create = FALSE), paste0(file_id(who), "_summary.csv"))
   utils::read.csv(file, check.names = FALSE, na.strings = "", fileEncoding = "UTF-8-BOM")
 }
 
@@ -469,7 +469,8 @@ mean_figures <- function(data, base, pp, width) {
 
 # Recent change: one fill scale for all groups, centred on zero; black
 # outline = significant
-change_figures <- function(data, base, pp, width) {
+# `label`: what the change is, e.g. "recent change" or "change 2006-2025"
+change_figures <- function(data, base, pp, width, label = "recent change") {
   # only series with a trend assessment (HARSAT gives no recent change or
   # p-value when there are too few years)
   data <- dplyr::filter(data, !is.na(recent_change), !is.na(p_recent_change))
@@ -479,11 +480,12 @@ change_figures <- function(data, base, pp, width) {
                              levels = sig_levels)
   lim <- c(-1, 1) * max(abs(data$recent_change), na.rm = TRUE)
   group_figures(
-    data, base, "recent_change", "recent change (% per year)",
+    data, base, "recent_change", paste0(label, " (% per year)"),
     fill = "recent_change",
     fill_scale = ggplot2::scale_fill_gradient2(low = "#08519C", mid = "#F7F7F7", high = "#ca0020",
                                                midpoint = 0, limits = lim,
-                                               name = "Recent change (% per year)"),
+                                               name = paste0(toupper(substr(label, 1, 1)),
+                                                             substring(label, 2), " (% per year)")),
     outline = "significant",
     outline_scale = ggplot2::scale_colour_manual(values = stats::setNames(c("black", "grey55"), sig_levels),
                                                  name = "Trend", drop = FALSE),
@@ -494,7 +496,9 @@ change_figures <- function(data, base, pp, width) {
 ## Trend map ----
 # Based on plot_PFAS_arctic_map() in PFAS_trend_maps.Rmd: recent change on
 # one map per biota group, outline = significant
-trend_map <- function(data, base, pp, recent_trend) {
+# `label`: the title after the determinand, e.g. "recent change (up to 20 years)"
+trend_map <- function(data, base, pp, recent_trend,
+                      label = paste0("recent change (up to ", recent_trend, " years)")) {
   data <- dplyr::filter(data, !is.na(recent_change), !is.na(p_recent_change)) |> droplevels()
   if (nrow(data) == 0) return(NULL)
   pts <- do.call(rbind, lapply(split(data, data$biota_group, drop = TRUE), spread_points, base = base))
@@ -514,8 +518,7 @@ trend_map <- function(data, base, pp, recent_trend) {
                                  name = "Trend", drop = FALSE) +
     ggplot2::scale_shape_manual(values = shapes, guide = "none") +
     ggplot2::facet_wrap(~biota_group, ncol = min(3, nlevels(pts$biota_group))) +
-    ggplot2::labs(title = paste0(label_or_code(data$determinand[1], determinand_label),
-                                 ": recent change (up to ", recent_trend, " years)")) +
+    ggplot2::labs(title = paste0(label_or_code(data$determinand[1], determinand_label), ": ", label)) +
     ggplot2::theme(strip.text = ggplot2::element_text(size = 11, face = "bold"),
                    legend.direction = "horizontal")
 }
@@ -603,4 +606,32 @@ mean_tissue_bars <- function(data, pp, width) {
     structure(cowplot::plot_grid(body, legend, ncol = 1, rel_heights = c(height, 0.8)),
               height = height + 0.8)
   })
+}
+
+## Trends over the whole series and the last years ----
+# One row per series of the main assessment, with the trend from the main
+# run next to the trend from a variant run on the last years only (e.g.
+# last20). `main`, `variant`: enriched summary tables; `window`: the
+# variant's years.
+trends_full_and_variant <- function(main, variant, window, name) {
+  w <- paste0(window$first_year, "-", window$last_year)
+  v <- variant |>
+    dplyr::transmute(series,
+                     n_years_in_window = n_year_all,
+                     change = recent_change, p_change = p_recent_change,
+                     trend = as.character(trend_category))
+  names(v)[-1] <- paste0(names(v)[-1], "_", name)
+  main |>
+    dplyr::transmute(series, biota_group = as.character(biota_group), country, station_code,
+                     station_name = station_label, species, species_label, matrix,
+                     subseries = if ("subseries" %in% names(main)) subseries else NA_character_,
+                     basis, unit,
+                     first_year = first_year_all, last_year, n_years = n_year_all,
+                     overall_change, p_overall_change,
+                     recent_change, p_recent_change, trend_recent = as.character(trend_category),
+                     mean_last_year = signif(mean_last_year, 4),
+                     risk_category = as.character(risk_category)) |>
+    dplyr::mutate(!!paste0("window_", name) := w) |>
+    dplyr::left_join(v, by = "series") |>
+    dplyr::arrange(biota_group, species, station_name, matrix, subseries)
 }

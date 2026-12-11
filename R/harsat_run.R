@@ -54,8 +54,8 @@ run_harsat <- function(cfg, who) {
   data <- harsat::read_data(
     compartment = "biota",
     purpose = "AMAP",
-    contaminants = paste0(who, "_biota.csv"),
-    stations = paste0(who, "_stations.csv"),
+    contaminants = paste0(file_id(who), "_biota.csv"),
+    stations = paste0(file_id(who), "_stations.csv"),
     data_dir = output_dir(cfg, who, "harsat_input", create = FALSE),
     data_format = "external",
     info_dir = here::here(settings$info_dir),
@@ -77,10 +77,10 @@ run_harsat <- function(cfg, who) {
     parallel = isTRUE(settings$parallel)
   )
   dir <- output_dir(cfg, who, "assessment")
-  saveRDS(assessment, file.path(dir, paste0(who, "_assessment_unfixed.rds")))
+  saveRDS(assessment, file.path(dir, paste0(file_id(who), "_assessment_unfixed.rds")))
 
   fixed <- fix_convergence(assessment)
-  saveRDS(fixed$assessment, file.path(dir, paste0(who, "_assessment.rds")))
+  saveRDS(fixed$assessment, file.path(dir, paste0(file_id(who), "_assessment.rds")))
   dplyr::mutate(fixed$log, assessment = who, .before = 1)
 }
 
@@ -107,7 +107,7 @@ write_harsat_outputs <- function(cfg, who) {
   assessment <- read_assessment(cfg, who)
   harsat::write_summary_table(
     assessment,
-    output_file = paste0(who, "_summary.csv"),
+    output_file = paste0(file_id(who), "_summary.csv"),
     output_dir = output_dir(cfg, who, "tables"),
     extra_output = "power"
   )
@@ -122,7 +122,7 @@ write_harsat_outputs <- function(cfg, who) {
 
 read_assessment <- function(cfg, who) {
   readRDS(file.path(output_dir(cfg, who, "assessment", create = FALSE),
-                    paste0(who, "_assessment.rds")))
+                    paste0(file_id(who), "_assessment.rds")))
 }
 
 ## HARSAT's html reports ----

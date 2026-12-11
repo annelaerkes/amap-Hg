@@ -18,6 +18,25 @@ output_dir <- function(cfg, who = NULL, ..., create = TRUE) {
   dir
 }
 
+## Variants ----
+# Extra assessments on part of the data (config pipeline.yml variants:),
+# e.g. last20: only the last 20 years. A variant of an assessment is
+# written to a subfolder, output/<run>/ALL/last20/, with the same layout as
+# the main assessment; its "who" is "ALL/last20" and its files are named
+# "ALL_last20_...".
+variant_assessments <- function(cfg) {
+  out <- unlist(lapply(names(cfg$variants), function(v) {
+    paste(unlist(cfg$variants[[v]]$assessments), v, sep = "/")
+  }))
+  if (is.null(out)) character() else out
+}
+
+# File name prefix: "SE", "ALL", "ALL_last20"
+file_id <- function(who) gsub("/", "_", who, fixed = TRUE)
+
+# Variant name of a "who" ("last20" for "ALL/last20"), or NA
+variant_of <- function(who) if (grepl("/", who, fixed = TRUE)) sub("^.*/", "", who) else NA_character_
+
 ## Empty output folder, e.g. output/AMAP_Hg_2026/SE/figs/ts/ ----
 # For folders whose files are named after the time series: emptied before
 # they are written, so no plots of series that no longer exist stay behind.

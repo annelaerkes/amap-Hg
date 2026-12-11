@@ -7,8 +7,16 @@ run: AMAP_Hg_2026
 # Write "NO" (Norway) in quotes: unquoted, YAML reads NO as false
 contributors: [SE, DK, "NO", ICES]
 
+# Extra assessments on part of the data, each in a subfolder of the
+# assessments listed: last20 = only the last 20 years before the most
+# recent year in the data (one window for all series), so the trend is
+# fitted to those years only (HARSAT's "recent change" in the main run uses
+# the model fitted to the whole series). No html reports for variants.
+variants:
+  last20: {last_years: 20, assessments: [ALL]}
+
 harsat:
-  info_dir: config/harsat      # determinand.csv, species.csv, thresholds_biota.csv
+  info_dir: config/harsat     # determinand.csv, species.csv, thresholds_biota.csv
   region_id: amap_arctic_lme   # region column in the station files
   determinands: [HG]           # assessed; the biological variables are used as auxiliaries
   AC: [NRC, LRC, MRC, HRC]     # AMAP health risk categories (thresholds_biota.csv)

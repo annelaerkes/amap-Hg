@@ -236,6 +236,32 @@ The HARSAT version and commit used are recorded in `output/<run>/run_info.yml`.
 
 ---
 
+## Trends over the last 20 years (`last20`)
+
+HARSAT's "recent change" is taken from the model fitted to the **whole**
+time series. For a series with a log-linear trend, the recent change is
+therefore the same as the change over the whole series, even if the last
+20 years look different. To get a trend for the last 20 years only, the
+combined assessment (`ALL`) is also run on the data from the last 20 years:
+
+- **Window:** one window for all series: the 20 years up to the most recent
+  year in the data (e.g. 2006–2025). Series with too few years in the
+  window get no trend.
+- **Output:** `output/<run>/ALL/last20/`, with the same folders as the main
+  assessment (input, assessment, tables, figures; no html reports). Files
+  are named `ALL_last20_...`. The change in its figures is labelled with the
+  years (e.g. "change 2006–2025") instead of "recent change".
+- **Both trends side by side:**
+  `output/<run>/ALL/tables/ALL_trends_full_and_last20.csv`, one row per
+  series: the change over the whole series and HARSAT's recent change, and
+  the change over the window (`change_last20`, `p_change_last20`,
+  `trend_last20`).
+- **Settings:** `variants: last20:` in `config/pipeline.yml`: the number of
+  years and the assessments it is run for (`[ALL]`; add contributor codes,
+  e.g. `[ALL, SE]`, to run it for them as well).
+
+---
+
 ## Settings
 
 Most choices are made in `config/pipeline.yml`, so the R code does not need
@@ -245,6 +271,7 @@ to be changed. The most important settings:
 |---|---|
 | `run` | Name of the run; output goes to `output/<run>/` |
 | `contributors` | Contributors included in this run (the combined `ALL` uses all of them) |
+| `variants` | Extra assessments on part of the data, e.g. `last20` (see below) |
 | `harsat: determinands` | Determinands assessed (`HG`); biological variables (length, weight, dry weight, lipid) are used as auxiliary variables |
 | `harsat: AC` | Thresholds used: the AMAP Hg risk thresholds `NRC`, `LRC`, `MRC`, `HRC` from `config/harsat/thresholds_biota.csv` |
 | `harsat: recent_trend` | Number of years used for the "recent trend" |

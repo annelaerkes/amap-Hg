@@ -89,7 +89,7 @@ check_harsat_input <- function(contaminants, stations) {
 write_harsat_input <- function(cfg, input, who) {
   check_harsat_input(input$contaminants, input$stations)
   dir <- output_dir(cfg, who, "harsat_input")
-  files <- file.path(dir, paste0(who, c("_biota.csv", "_stations.csv")))
+  files <- file.path(dir, paste0(file_id(who), c("_biota.csv", "_stations.csv")))
   utils::write.csv(input$contaminants, files[1], na = "", row.names = FALSE, fileEncoding = "UTF-8")
   utils::write.csv(input$stations, files[2], na = "", row.names = FALSE, fileEncoding = "UTF-8")
   invisible(files)
@@ -159,6 +159,24 @@ drop_fallback_series <- function(inputs, cfg) {
     inputs[[code]]$stations <- dplyr::filter(inputs[[code]]$stations, station_code %in% kept$station_code)
   }
   list(inputs = inputs, check = dplyr::bind_rows(checks))
+}
+
+## Input for a variant: only the last years ----
+# One window for all series: the `last_years` years up to the most recent
+# year with data for the assessed determinands. Returns list(input, window).
+variant_input <- function(input, variant, determinands) {
+  years <- input$contaminants$year[input$contaminants$determinand %in% determinands]
+  window <- as.integer(c(max(years) - variant$last_years + 1, max(years)))
+  names(window) <- c("first_year", "last_year")
+  input$contaminants <- dplyr::filter(input$contaminants,
+                                      year >= window[["first_year"]], year <= window[["last_year"]])
+  input$stations <- dplyr::filter(input$stations, station_code %in% input$contaminants$station_code)
+  list(input = input, window = as.list(window))
+}
+
+# The window of a variant, as written by the conform step
+read_variant_window <- function(cfg, who) {
+  yaml::read_yaml(file.path(output_dir(cfg, who, "harsat_input", create = FALSE), "window.yml"))
 }
 
 ## Combine the contributors' (prefixed) input into ALL ----

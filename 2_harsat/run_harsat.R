@@ -6,6 +6,10 @@
 # writes HARSAT's built-in tables and figures. Needs the input from step 1.
 # To run only some, set `harsat_who` first, e.g. harsat_who <- "SE".
 #
+# Variants (config pipeline.yml variants:, e.g. ALL/last20) are assessed
+# the same way, in their subfolder (output/<run>/ALL/last20/), with files
+# named e.g. ALL_last20_assessment.rds.
+#
 # Output in output/<run>/<who>/ (who = contributor code or ALL):
 #   assessment/<who>_assessment_unfixed.rds  assessment as run
 #   assessment/<who>_assessment.rds          after convergence fixes (used from here on)
@@ -22,7 +26,8 @@ source(here::here("R", "harsat_run.R"))
 
 cfg <- load_config()
 harsat_info <- load_harsat()
-who_all <- c(cfg$contributors, "ALL")
+# the contributors, ALL, and the variants (e.g. "ALL/last20")
+who_all <- c(cfg$contributors, "ALL", variant_assessments(cfg))
 who_run <- if (exists("harsat_who")) harsat_who else who_all
 unknown <- setdiff(who_run, who_all)
 if (length(unknown)) stop("Not in this run: ", toString(unknown))
