@@ -13,6 +13,11 @@ harsat:
   determinands: [HG]           # assessed; the biological variables are used as auxiliaries
   AC: [NRC, LRC, MRC, HRC]     # AMAP health risk categories (thresholds_biota.csv)
   recent_trend: 20             # years used for the "recent trend"
+  # Basis for the assessment, for tissues that are not assessed on wet
+  # weight (HARSAT's default). Hair only on dry weight: it has dry weight
+  # thresholds, and hair reported on wet weight is dropped (no dry weight %
+  # to convert it with).
+  target_basis: {HA: D}
   parallel: false              # true: run time series in parallel
   # Assessments that get HARSAT's html reports (2_harsat/html_reports.R),
   # one per time series, about 1 MB each. ALL repeats the contributors'

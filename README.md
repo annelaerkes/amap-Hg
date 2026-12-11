@@ -160,10 +160,14 @@ The input data are in `data/`, one folder per contributor.
 | Norway | `NO` | Export from the Norwegian Polar Institute database in `data/NO/` (polar bear hair, Arctic fox liver; one row per measurement); all records at the station Svalbard (`A47001` in the AMAP station list), as in the 2021 assessment | No |
 | ICES | `ICES` | Download from the ICES DOME database (see below) into `data/ICES/` | No, download it yourself |
 
-Note for `NO`: the year is taken from `eventDate`. Arctic fox records have
-no date, only the trapping season at the start of `recordNumber` (e.g.
-`1999-2000_36`); the second year of the season is used (1999-2000 → 2000),
-as in the 2021 assessment. In `config/pipeline.yml` and
+Note for `NO`: for Arctic foxes the year always comes from the trapping
+season at the start of `recordNumber` (e.g. `1999-2000_36`; the season runs
+November–March), also where the fox has an `eventDate`, so the whole fox
+series follows one rule. The second year of the season is used
+(1999-2000 → 2000), as in the 2021 assessment. This was confirmed with the
+sampling dates in the updated Norwegian file (December 2026): where a fox
+has a date, it falls in the second year of its season. For polar bears the year of `eventDate` (the sampling
+date) is used. In `config/pipeline.yml` and
 `config/contributors.yml` the code must be written in quotes (`"NO"`):
 unquoted, YAML reads `NO` as "false".
 
@@ -277,9 +281,12 @@ with an error listing them.
 - Greenland data (`DK`): the tissue letters `H` and `B` are read as hair and
   blood (as in the ICES data for the same stations), but `H` could be heart
   and `B` bile: to be checked with the data provider. Also to be confirmed:
-  the basis for hair (wet weight in the file, dry weight in the 2021
-  assessment), the unit for Arctic char (mg/kg assumed), and how to include
-  teeth (`T`), which HARSAT has no tissue code for.
+  the unit for Arctic char (mg/kg assumed), and how to include teeth (`T`),
+  which HARSAT has no tissue code for. Hair is labelled wet weight in the
+  file but read as dry weight (`basis` under `DK:` in
+  `config/contributors.yml`): the values match earlier publications of the
+  same data on a dry weight basis. Hair is only assessed on dry weight
+  (`harsat: target_basis` in `config/pipeline.yml`).
 - Which tissue to use for each biota group in the maps and bar charts of the
   mean concentration.
 - Whether ICES records reported as `Mytilus` (genus) should be treated as
@@ -294,9 +301,12 @@ with an error listing them.
   whales and seabirds) are not. This would need the ICES life stage and sex
   combined (`use_stage` in `config/contributors.yml` only uses the stage),
   unless these data are delivered directly with age classes.
-- Norwegian data (`NO`): the file has no age classes (`lifeStage` is empty),
-  while the 2021 assessment split the Svalbard polar bear hair series into
-  adult females and juveniles. Asked the data provider.
+- Norwegian data (`NO`): polar bear age classes come from the `age` column,
+  as advised by the data provider: below 3 years (cubs) left out, 3–4
+  juvenile, above 4 adult (AdultF / AdultM); no age (`None`, `NA`) gives
+  "Undefined" (`age_classes` under `"NO":` in `config/contributors.yml`).
+  To check: whether the "Undefined" bears should be kept, and whether the
+  2021 split (adult females and juveniles only) should be followed.
 - Arctic fox (*Vulpes lagopus*) is a marine mammal in the AMAP species file
   (`config/harsat/species.csv`), so it appears with the marine mammals in
   the figures. Asked the AMAP secretariat whether this is intended.

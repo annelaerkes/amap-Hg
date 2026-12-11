@@ -67,7 +67,7 @@ run_harsat <- function(cfg, who) {
   timeseries <- harsat::create_timeseries(
     data,
     determinands = unlist(settings$determinands),
-    get_basis = harsat::get_basis_default
+    get_basis = get_basis_target(settings$target_basis)
   )
 
   assessment <- harsat::run_assessment(
@@ -82,6 +82,23 @@ run_harsat <- function(cfg, who) {
   fixed <- fix_convergence(assessment)
   saveRDS(fixed$assessment, file.path(dir, paste0(who, "_assessment.rds")))
   dplyr::mutate(fixed$log, assessment = who, .before = 1)
+}
+
+## Basis for the assessment ----
+# HARSAT's default converts all biota data to wet weight. Tissues in config
+# pipeline.yml harsat: target_basis: are assessed on the basis given there
+# instead, e.g. hair (HA) on dry weight only: hair has dry weight
+# thresholds, and a wet weight basis makes no sense for hair. Data reported
+# on another basis are converted by HARSAT where a dry weight % is
+# available, and otherwise dropped (HARSAT reports how many). All other data
+# as HARSAT's get_basis_default().
+get_basis_target <- function(target) {
+  target <- unlist(target)
+  function(data, info) {
+    new_basis <- harsat::get_basis_default(data, info)
+    fixed <- unname(target[data$matrix])
+    ifelse(is.na(fixed), new_basis, fixed)
+  }
 }
 
 ## HARSAT's built-in tables and figures ----

@@ -36,8 +36,10 @@ DK:
   # bile). T (teeth) is left out: HARSAT has no matrix code for teeth.
   tissues: {M: MU, L: LI, K: KI, H: HA, B: BL}
   tissue_names: {muscle: MU, liver: LI, kidney: KI}   # `tissue` column in long sheets
-  # Basis per matrix; TO CONFIRM for hair (dry weight in the 2021 assessment)
-  basis: {default: W}
+  # Basis per matrix. Hair is labelled "ww" in the file, but the values
+  # match earlier publications of the same data on a dry weight basis, so
+  # hair is read as dry weight (the values are not changed, only the label).
+  basis: {default: W, HA: D}
   # Animals without an age class get this subseries (null: no subseries, and
   # HARSAT deletes them where other animals of the series have one)
   undefined_subseries: Undefined
@@ -65,6 +67,13 @@ DK:
   tissues: {hair: HA, liver: LI}         # `matrix` column -> ICES matrix code
   units: {µg/g: ug/g, mg/kg: mg/kg, ng/g: ng/g}
   species_names: {Vulpes lagopus lagopus: Vulpes lagopus}   # to match species.csv
+  # Age classes from the `age` column, as the data provider advised for
+  # polar bears: below 3 years (cubs) left out, 3-4 juvenile, above 4 adult
+  # (AdultF / AdultM, as for Greenland). Animals without an age (None, NA)
+  # get undefined_subseries.
+  age_classes:
+    Ursus maritimus: {exclude_below: 3, adult_above: 4}
+  undefined_subseries: Undefined
 
 ICES:
   name: ICES DOME (AMAP area extraction)

@@ -6,10 +6,15 @@
 # measurementType (THg), measurementValueInFloat, measurementUnit,
 # eventDate, recordNumber, occurrenceID, ...
 #
-# Year: the year of eventDate. Where there is no eventDate (Arctic fox),
-# recordNumber starts with the trapping season, e.g. "1999-2000_36"; the
-# second year of the season is used (1999-2000 -> 2000), as in the 2021
-# AMAP assessment (fox series from 1998, earliest season 1997-1998).
+# Year: recordNumber identifies the animal: "date_ID" for polar bears and
+# "trappingSeason_ID" for Arctic foxes (e.g. "1999-2000_36"; the trapping
+# season lasts from November to March). For foxes the year always comes
+# from the season, also where eventDate is given, so one fox series follows
+# one rule: the second year of the season (1999-2000 -> 2000), as in the
+# 2021 AMAP assessment (fox series from 1998, earliest season 1997-1998).
+# Confirmed with the sampling dates in the updated file (December 2026):
+# where a fox has a date, it falls in the second year of its season.
+# Otherwise (polar bears) the year of eventDate, the sampling date.
 # The `year` and `month` columns of the export contain only "TRUE" and are
 # not used; measurementDeterminedDate is the date of analysis, not of
 # sampling, and is not used either.
@@ -48,13 +53,24 @@ read_NO <- function(settings) {
   value <- suppressWarnings(as.numeric(dplyr::coalesce(hg$measurementValueInFloat, hg$measurementValue)))
   problem("value not a number", "", sum(is.na(value)))
 
+  # Age and age class (species in settings$age_classes, e.g. polar bear)
+  age <- no_age(if ("age" %in% names(hg)) hg$age else rep(NA_character_, nrow(hg)))
+  classes <- no_age_class(age, hg$sex, species, settings$age_classes, settings$undefined_subseries)
+  unreadable <- is.na(age) & !is.na(hg$age) & !trimws(hg$age) %in% c("None", "NA", "")
+  problem("age not read (age class undefined)", toString(unique(hg$age[unreadable])), sum(unreadable))
+  problem("excluded: younger than the age limit (cubs)", "", sum(classes %in% "excluded"))
+  keep <- !classes %in% "excluded"
+  hg <- hg[keep, ]; year <- year[keep]; species <- species[keep]; matrix <- matrix[keep]
+  basis <- basis[keep]; unit <- unit[keep]; value <- value[keep]; age <- age[keep]
+  classes <- classes[keep]
+
   base <- data.frame(
     country = settings$country, station_code = station$station_code, station_name = station$station_name,
     year = year, date = ifelse(is.na(hg$eventDate), NA_character_, substr(hg$eventDate, 1, 10)),
     species = species,
     sex = ifelse(tolower(hg$sex) %in% c("female", "f"), "F",
                  ifelse(tolower(hg$sex) %in% c("male", "m"), "M", "")),
-    n_individual = 1L, sample = hg$occurrenceID,
+    n_individual = 1L, sample = hg$occurrenceID, subseries = classes,
     censoring = "", uncertainty = NA_real_, unit_uncertainty = "",
     limit_detection = suppressWarnings(as.numeric(hg$levelOfDetection))
   )
@@ -65,14 +81,15 @@ read_NO <- function(settings) {
   length <- suppressWarnings(as.numeric(hg$lengthInCentimeters))
   bio <- dplyr::bind_rows(
     cbind(base, determinand = "WTMEA", matrix = "WO", unit = "g", value = weight, basis = "W"),
-    cbind(base, determinand = "LNMEA", matrix = "WO", unit = "cm", value = length, basis = "")
+    cbind(base, determinand = "LNMEA", matrix = "WO", unit = "cm", value = length, basis = ""),
+    cbind(base, determinand = "AGMEA", matrix = "WO", unit = "y", value = age, basis = "")
   ) |>
     dplyr::mutate(limit_detection = NA_real_)
 
   out <- dplyr::bind_rows(contaminants, bio) |>
     dplyr::filter(!is.na(value), !is.na(year), !is.na(matrix), !is.na(unit), !is.na(basis)) |>
     dplyr::distinct(sample, determinand, matrix, .keep_all = TRUE) |>
-    dplyr::select(dplyr::all_of(c(harsat_variables, "limit_detection"))) |>
+    dplyr::select(dplyr::all_of(c(harsat_variables, "subseries", "limit_detection"))) |>
     dplyr::arrange(species, year, sample, determinand)
 
   hg_out <- dplyr::filter(out, determinand == "HG")
@@ -83,22 +100,58 @@ read_NO <- function(settings) {
     checks = list(
       series = dplyr::summarise(hg_out, values = dplyr::n(), n_years = dplyr::n_distinct(year),
                                 first_year = min(year), last_year = max(year),
-                                .by = c(station_name, species, matrix, basis)),
+                                .by = c(station_name, species, matrix, basis, subseries)),
       problems = dplyr::bind_rows(problems)
     )
   )
 }
 
+## Age ----
+# The `age` column: a number of years, or text such as "None", "NA" or a
+# range "1-to-2" (the upper end is used: the animal is at most that old).
+no_age <- function(x) {
+  x <- trimws(x)
+  range <- regmatches(x, regexec("^([0-9.]+)\\s*-\\s*(to\\s*-\\s*)?([0-9.]+)$", x))
+  upper <- vapply(range, function(m) if (length(m) == 4) as.numeric(m[4]) else NA_real_, numeric(1))
+  dplyr::coalesce(suppressWarnings(as.numeric(x)), upper)
+}
+
+# Age class per animal, for the species in `rules` (settings$age_classes):
+#   age below exclude_below: "excluded" (e.g. polar bear cubs, as the data
+#     provider does for contaminant trends)
+#   age up to adult_above: "juvenile"
+#   age above adult_above: "AdultF" / "AdultM" (or "adult" without sex)
+#   no age: `undefined` (e.g. "Undefined")
+# Other species: NA (no subseries).
+no_age_class <- function(age, sex, species, rules, undefined) {
+  out <- rep(NA_character_, length(age))
+  for (sp in names(rules)) {
+    r <- rules[[sp]]
+    i <- species == sp
+    sx <- toupper(substr(trimws(dplyr::coalesce(sex, "")), 1, 1))
+    adult <- ifelse(sx == "F", "AdultF", ifelse(sx == "M", "AdultM", "adult"))
+    out[i] <- dplyr::case_when(
+      is.na(age[i]) ~ if (is.null(undefined)) NA_character_ else undefined,
+      age[i] < r$exclude_below ~ "excluded",
+      age[i] <= r$adult_above ~ "juvenile",
+      .default = adult[i]
+    )
+  }
+  out
+}
+
 ## Year of sampling ----
-# eventDate if given; otherwise from recordNumber: a trapping season
-# "yyyy-yyyy_..." gives its second year, a date "dd.mm.yyyy_..." its year
+# 1. a trapping season at the start of recordNumber ("yyyy-yyyy_...", Arctic
+#    fox): its second year, whether or not there is an eventDate;
+# 2. otherwise the year of eventDate;
+# 3. otherwise a date at the start of recordNumber ("dd.mm.yyyy_...").
 no_year <- function(event_date, record_number) {
-  from_date <- suppressWarnings(as.integer(substr(event_date, 1, 4)))
   season <- regmatches(record_number, regexec("^([0-9]{4})-([0-9]{4})_", record_number))
   from_season <- vapply(season, function(m) if (length(m) == 3) as.integer(m[3]) else NA_integer_, integer(1))
+  from_date <- suppressWarnings(as.integer(substr(event_date, 1, 4)))
   dated <- regmatches(record_number, regexec("^[0-9]{2}\\.[0-9]{2}\\.([0-9]{4})_", record_number))
   from_record <- vapply(dated, function(m) if (length(m) == 2) as.integer(m[2]) else NA_integer_, integer(1))
-  dplyr::coalesce(from_date, from_season, from_record)
+  dplyr::coalesce(from_season, from_date, from_record)
 }
 
 ## The station, from the AMAP station list ----
