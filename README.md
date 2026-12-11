@@ -301,12 +301,6 @@ with an error listing them.
   whales and seabirds) are not. This would need the ICES life stage and sex
   combined (`use_stage` in `config/contributors.yml` only uses the stage),
   unless these data are delivered directly with age classes.
-- Norwegian data (`NO`): polar bear age classes come from the `age` column,
-  as advised by the data provider: below 3 years (cubs) left out, 3–4
-  juvenile, above 4 adult (AdultF / AdultM); no age (`None`, `NA`) gives
-  "Undefined" (`age_classes` under `"NO":` in `config/contributors.yml`).
-  To check: whether the "Undefined" bears should be kept, and whether the
-  2021 split (adult females and juveniles only) should be followed.
 - Arctic fox (*Vulpes lagopus*) is a marine mammal in the AMAP species file
   (`config/harsat/species.csv`), so it appears with the marine mammals in
   the figures. Asked the AMAP secretariat whether this is intended.

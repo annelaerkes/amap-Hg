@@ -67,12 +67,14 @@ DK:
   tissues: {hair: HA, liver: LI}         # `matrix` column -> ICES matrix code
   units: {µg/g: ug/g, mg/kg: mg/kg, ng/g: ng/g}
   species_names: {Vulpes lagopus lagopus: Vulpes lagopus}   # to match species.csv
-  # Age classes from the `age` column, as the data provider advised for
-  # polar bears: below 3 years (cubs) left out, 3-4 juvenile, above 4 adult
-  # (AdultF / AdultM, as for Greenland). Animals without an age (None, NA)
-  # get undefined_subseries.
+  # Age rules from the `age` column (years), as the data provider advised:
+  # polar bears below 3 years (cubs) left out, 3-4 juvenile, above 4 adult
+  # (AdultF / AdultM, as for Greenland), no age: adult (few such samples;
+  # agreed with the data provider); Arctic foxes only below 3 years (no age
+  # classes). Animals without an age are kept.
   age_classes:
-    Ursus maritimus: {exclude_below: 3, adult_above: 4}
+    Ursus maritimus: {exclude_below: 3, adult_above: 4, no_age_adult: true}
+    Vulpes lagopus: {keep_below: 3}
   undefined_subseries: Undefined
 
 ICES:

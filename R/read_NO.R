@@ -53,12 +53,17 @@ read_NO <- function(settings) {
   value <- suppressWarnings(as.numeric(dplyr::coalesce(hg$measurementValueInFloat, hg$measurementValue)))
   problem("value not a number", "", sum(is.na(value)))
 
-  # Age and age class (species in settings$age_classes, e.g. polar bear)
-  age <- no_age(if ("age" %in% names(hg)) hg$age else rep(NA_character_, nrow(hg)))
+  # Age (a number of years, or NA) and age rules per species
+  # (settings$age_classes): animals outside the age limits are left out, and
+  # where classes are defined (polar bear) the age class becomes the subseries
+  age_text <- if ("age" %in% names(hg)) trimws(hg$age) else rep(NA_character_, nrow(hg))
+  age <- suppressWarnings(as.numeric(age_text))
+  unreadable <- is.na(age) & !is.na(age_text) & age_text != ""
+  problem("age not a number (treated as no age)", toString(unique(age_text[unreadable])), sum(unreadable))
   classes <- no_age_class(age, hg$sex, species, settings$age_classes, settings$undefined_subseries)
-  unreadable <- is.na(age) & !is.na(hg$age) & !trimws(hg$age) %in% c("None", "NA", "")
-  problem("age not read (age class undefined)", toString(unique(hg$age[unreadable])), sum(unreadable))
-  problem("excluded: younger than the age limit (cubs)", "", sum(classes %in% "excluded"))
+  for (sp in unique(species[classes %in% "excluded"])) {
+    problem(paste("excluded: outside the age limits for", sp), "", sum(classes %in% "excluded" & species == sp))
+  }
   keep <- !classes %in% "excluded"
   hg <- hg[keep, ]; year <- year[keep]; species <- species[keep]; matrix <- matrix[keep]
   basis <- basis[keep]; unit <- unit[keep]; value <- value[keep]; age <- age[keep]
@@ -106,36 +111,37 @@ read_NO <- function(settings) {
   )
 }
 
-## Age ----
-# The `age` column: a number of years, or text such as "None", "NA" or a
-# range "1-to-2" (the upper end is used: the animal is at most that old).
-no_age <- function(x) {
-  x <- trimws(x)
-  range <- regmatches(x, regexec("^([0-9.]+)\\s*-\\s*(to\\s*-\\s*)?([0-9.]+)$", x))
-  upper <- vapply(range, function(m) if (length(m) == 4) as.numeric(m[4]) else NA_real_, numeric(1))
-  dplyr::coalesce(suppressWarnings(as.numeric(x)), upper)
-}
-
-# Age class per animal, for the species in `rules` (settings$age_classes):
-#   age below exclude_below: "excluded" (e.g. polar bear cubs, as the data
-#     provider does for contaminant trends)
-#   age up to adult_above: "juvenile"
-#   age above adult_above: "AdultF" / "AdultM" (or "adult" without sex)
-#   no age: `undefined` (e.g. "Undefined")
-# Other species: NA (no subseries).
+## Age rules ----
+# Per species in `rules` (settings$age_classes), all optional:
+#   exclude_below  age below this: left out ("excluded"), e.g. polar bear cubs
+#   keep_below     age at or above this: left out, e.g. Arctic fox: only
+#                  ages below 3, as the data provider asked
+#   adult_above    age classes: up to this "juvenile", above it "AdultF" /
+#                  "AdultM" (or "adult" without sex); no age: `undefined`
+#                  (e.g. "Undefined"). Without adult_above: no age classes.
+#   no_age_adult   true: animals without an age count as adults instead of
+#                  `undefined` (polar bears: few such samples, agreed with
+#                  the data provider)
+# Animals without an age are kept. Other species: NA (no subseries).
 no_age_class <- function(age, sex, species, rules, undefined) {
   out <- rep(NA_character_, length(age))
+  sx <- toupper(substr(trimws(dplyr::coalesce(sex, "")), 1, 1))
+  adult <- ifelse(sx == "F", "AdultF", ifelse(sx == "M", "AdultM", "adult"))
   for (sp in names(rules)) {
     r <- rules[[sp]]
-    i <- species == sp
-    sx <- toupper(substr(trimws(dplyr::coalesce(sex, "")), 1, 1))
-    adult <- ifelse(sx == "F", "AdultF", ifelse(sx == "M", "AdultM", "adult"))
-    out[i] <- dplyr::case_when(
-      is.na(age[i]) ~ if (is.null(undefined)) NA_character_ else undefined,
-      age[i] < r$exclude_below ~ "excluded",
-      age[i] <= r$adult_above ~ "juvenile",
-      .default = adult[i]
-    )
+    i <- which(species == sp)
+    if (!is.null(r$adult_above)) {
+      no_age <- if (isTRUE(r$no_age_adult)) adult[i] else
+        rep(if (is.null(undefined)) NA_character_ else undefined, length(i))
+      out[i] <- dplyr::case_when(
+        is.na(age[i]) ~ no_age,
+        age[i] <= r$adult_above ~ "juvenile",
+        .default = adult[i]
+      )
+    }
+    too_young <- if (is.null(r$exclude_below)) FALSE else age[i] < r$exclude_below
+    too_old <- if (is.null(r$keep_below)) FALSE else age[i] >= r$keep_below
+    out[i][(too_young | too_old) %in% TRUE] <- "excluded"
   }
   out
 }
