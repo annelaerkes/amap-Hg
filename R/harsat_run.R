@@ -113,7 +113,7 @@ write_harsat_outputs <- function(cfg, who) {
   )
   harsat::plot_assessment(
     assessment,
-    output_dir = output_dir(cfg, who, "figs", "harsat_figs"),
+    output_dir = fresh_output_dir(cfg, who, "figs", "harsat_figs"),
     file_type = c("data", "index", "auxiliary"),
     file_format = "png"
   )
@@ -137,7 +137,7 @@ write_harsat_reports <- function(cfg, who) {
   n <- nrow(assessment$timeSeries)
   if (n == 0) return(0L)
   assessment <- limit_report_thresholds(assessment, unlist(cfg$harsat$html_report_AC))
-  dir <- output_dir(cfg, who, "figs", "harsat_reports")
+  dir <- fresh_output_dir(cfg, who, "figs", "harsat_reports")
   message(who, ": writing ", n, " html reports to ", dir)
   harsat::report_assessment(assessment, output_dir = dir, max_report = n)
   n

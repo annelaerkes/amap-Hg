@@ -18,6 +18,20 @@ output_dir <- function(cfg, who = NULL, ..., create = TRUE) {
   dir
 }
 
+## Empty output folder, e.g. output/AMAP_Hg_2026/SE/figs/ts/ ----
+# For folders whose files are named after the time series: emptied before
+# they are written, so no plots of series that no longer exist stay behind.
+# Returns the (empty) folder.
+fresh_output_dir <- function(cfg, who, ...) {
+  dir <- output_dir(cfg, who, ..., create = FALSE)
+  # only folders inside this run's output folder
+  stopifnot(startsWith(normalizePath(dir, winslash = "/", mustWork = FALSE),
+                       normalizePath(output_dir(cfg, create = FALSE), winslash = "/", mustWork = FALSE)))
+  if (dir.exists(dir)) unlink(list.files(dir, full.names = TRUE, all.files = TRUE, no.. = TRUE),
+                              recursive = TRUE)
+  output_dir(cfg, who, ...)
+}
+
 ## Run record: output/<run>/run_info.yml ----
 # Each step adds or replaces its own entry, e.g. conform or harsat
 write_run_info <- function(cfg, step, info) {

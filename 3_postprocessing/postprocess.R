@@ -40,7 +40,8 @@ if (!is.null(pp$map_rectangle)) {
 for (who in who_run) {
   message("\n== Postprocessing: ", who)
   tables_dir <- output_dir(cfg, who, "tables")
-  maps_dir <- output_dir(cfg, who, "figs", "maps")
+  # figure folders are emptied first, so no plots of old series stay behind
+  maps_dir <- fresh_output_dir(cfg, who, "figs", "maps")
 
   enriched <- enrich_summary(read_summary(cfg, who), cfg)
   utils::write.csv(enriched, file.path(tables_dir, paste0(who, "_summary_groups.csv")),
@@ -50,7 +51,7 @@ for (who in who_run) {
                    file.path(tables_dir, paste0(who, "_trend_summary.csv")), row.names = FALSE)
 
   ts_files <- write_ts_plots(read_assessment(cfg, who), enriched,
-                             output_dir(cfg, who, "figs", "ts"), fig)
+                             fresh_output_dir(cfg, who, "figs", "ts"), fig)
 
   for (det in unlist(pp$determinands)) {
     d <- dplyr::filter(enriched, determinand == det)
